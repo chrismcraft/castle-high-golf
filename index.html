@@ -193,7 +193,7 @@ const OLD_COURSE_NAMES = {
   "Coral Creek Golf Course": "Coral Creek GC"
 };
 /* ---- Data from "Castle High Golf - Scoring Sheet 2026" ---- */
-const SEED_VERSION = 1;
+const SEED_VERSION = 2;
 const SEED_ROSTER = [
   ["Aron Kubo","Member",1],["Bill Shigetani","Member",1],["Chris Craft","Member",1],["Don Kozomo","Member",1],
   ["Ford Chinen","Member",1],["Francis Chun","Member",1],["Greg Ambrosius","Member",1],["Les Pereira","Member",1],
@@ -208,6 +208,12 @@ const SEED_SCHEDULE = [
   ["2026-04-04","Royal Kunia CC","6:53 AM"],["2026-05-02","Hawaii Kai GC","7:04 AM"],["2026-06-20","Coral Creek GC","7:40 AM"],
   ["2026-07-04","Royal Kunia CC","7:14 AM"],["2026-08-15","360 Ewa Beach CC","7:20 AM"],["2026-09-19","Mililani GC","7:20 AM"],
   ["2026-10-03","Royal Kunia CC","6:53 AM"],["2026-11-21","Coral Creek GC","7:24 AM"],["2026-12-05","Hawaii Kai GC","7:04 AM"]
+];
+const SEED_SCHEDULE_2027 = [
+  ["2027-01-02","Royal Kunia CC","7:21 AM"],["2027-02-06","Mililani GC","7:28 AM"],["2027-03-06","360 Ewa Beach CC","7:12 AM"],
+  ["2027-04-03","Royal Kunia CC","7:21 AM"],["2027-05-01","Hawaii Kai GC","7:12 AM"],["2027-06-05","Coral Creek GC","7:16 AM"],
+  ["2027-07-03","Royal Kunia CC","7:14 AM"],["2027-08-07","360 Ewa Beach CC","7:12 AM"],["2027-09-04","Mililani GC","6:56 AM"],
+  ["2027-10-02","Royal Kunia CC","7:14 AM"],["2027-11-06","Coral Creek GC","7:16 AM"],["2027-12-04","Hawaii Kai GC","7:12 AM"]
 ];
 /* Oct 3 results from the Season sheet (net scores only), and the Nov 21 check-in from the Event sheet */
 const SEED_ROUNDS = [
@@ -244,6 +250,11 @@ function migrateAndSeed(){
   // Older rounds decided guests by a blank handicap; make it explicit
   S.players.forEach(p => { if (!p.type) p.type = (p.hcp === "" || p.hcp == null) ? "Guest" : "Member"; });
   S.rounds.forEach(r => r.entries.forEach(e => { if (e.guest == null) e.guest = parseHcp(e.hcp) == null; }));
+  if ((S.seedVersion || 0) >= 1 && (S.seedVersion || 0) < 2){
+    SEED_SCHEDULE_2027.forEach(([date, course, teeTime]) => { if (!S.schedule.some(x => x.date === date)) S.schedule.push({ date, course, teeTime }); });
+    S.seedVersion = 2;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
+  }
   if ((S.seedVersion || 0) >= SEED_VERSION) return;
   const byName = n => S.players.find(p => p.name.toLowerCase() === n.toLowerCase());
   SEED_ROSTER.forEach(([name, type, active]) => {
@@ -252,7 +263,7 @@ function migrateAndSeed(){
     else S.players.push({ id: uid(), name, type, hcp: "", archived: !active });
   });
   DEFAULT_COURSES.forEach(c => { if (!S.courses.some(x => x.name === c.name)) S.courses.push(JSON.parse(JSON.stringify(c))); });
-  SEED_SCHEDULE.forEach(([date, course, teeTime]) => { if (!S.schedule.some(x => x.date === date)) S.schedule.push({ date, course, teeTime }); });
+  [...SEED_SCHEDULE, ...SEED_SCHEDULE_2027].forEach(([date, course, teeTime]) => { if (!S.schedule.some(x => x.date === date)) S.schedule.push({ date, course, teeTime }); });
   SEED_ROUNDS.forEach(sr => {
     if (S.rounds.some(r => r.date === sr.date)) return;
     if (!sr.finished && S.currentRoundId) return;
@@ -516,13 +527,14 @@ function courseOptions(sel){
 function renderNewRound(){
   const last = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date))[0];
   const nx = nextScheduled();
-  const sched = [...S.schedule].sort((a, b) => a.date.localeCompare(b.date));
+  const schedYear = (nx ? nx.date : new Date().toISOString()).slice(0, 4);
+  const sched = [...S.schedule].filter(x => x.date.startsWith(schedYear)).sort((a, b) => a.date.localeCompare(b.date));
   const played = new Set(S.rounds.map(r => r.date));
   return `
   <div class="card">
     <h2>Start a round</h2>
     ${sched.length ? `<label class="f">Scheduled event</label>
-    <select id="nrSched" style="margin-bottom:10px"><option value="">Not on the schedule</option>${sched.map(x =>
+    <select id="nrSched" style="margin-bottom:10px"><option value="">Not on the schedule</option>${[...S.schedule].sort((a, b) => a.date.localeCompare(b.date)).map(x =>
       `<option value="${x.date}" ${nx && nx.date === x.date ? "selected" : ""}>${fmtDate(x.date)} · ${esc(x.course)}${played.has(x.date) ? " (played)" : ""}</option>`).join("")}</select>` : ""}
     <div class="grid2">
       <div><label class="f">Date</label><input type="date" id="nrDate" value="${nx ? nx.date : nextSaturday()}"></div>
