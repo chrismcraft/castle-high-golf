@@ -131,6 +131,13 @@ pre.summary{white-space:pre;overflow-x:auto;background:var(--bg);border:1px soli
 .toast.show{opacity:1}
 .medal{font-size:18px}
 .hidden{display:none !important}
+.holes{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin:6px 0}
+.holes label{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--muted)}
+.holes input{padding:6px 0;text-align:center;min-height:36px;font-size:16px;width:100%}
+.holes input.unclear{border:2px solid var(--amber);background:var(--amber-soft)}
+.scanbox{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card)}
+.spinner{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--green-2);border-radius:50%;animation:spin 0.8s linear infinite;vertical-align:middle;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
 a{color:var(--green-2)}
 </style>
 </head>
@@ -148,6 +155,7 @@ a{color:var(--green-2)}
 </nav>
 <div class="toast" id="toast"></div>
 <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+<input type="file" id="scanFile" accept="image/*" multiple class="hidden">
 
 <script>
 "use strict";
@@ -577,6 +585,7 @@ function renderScores(r){
   if (!r.entries.length) return `<div class="card empty">Pick players on the Field tab first.</div>`;
   const sorted = [...r.entries].sort((a, b) => a.name.localeCompare(b.name));
   return `
+  ${renderScanCard(r)}
   <div class="card">
     <h2>Gross scores &amp; course handicaps</h2>
     <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Course HCP = the course handicap from Squabbit for this course and tees. Guests don't need one. Use “+2” for a plus handicap.</p>
@@ -586,7 +595,7 @@ function renderScores(r){
       ${sorted.map(e => {
         const n = isGuest(e) ? null : netOf(e);
         return `<tr>
-          <td>${esc(e.name)} ${isGuest(e) ? `<span class="pill guest">guest</span>` : ""}</td>
+          <td>${esc(e.name)} ${isGuest(e) ? `<span class="pill guest">guest</span>` : ""}${e.holes ? ` <span class="pill ok" title="From a scanned card">📷</span>` : ""}</td>
           <td class="num"><input inputmode="numeric" pattern="[0-9]*" data-ef="gross" data-id="${e.playerId}" value="${esc(e.gross || (e.grossOnly ?? ""))}" placeholder="—"></td>
           <td class="num">${isGuest(e) ? `<span class="muted">—</span>` : `<input inputmode="text" data-ef="hcp" data-id="${e.playerId}" value="${esc(e.hcp)}" placeholder="CH">`}</td>
           <td class="num"><b id="net-${e.playerId}">${n != null ? n : "—"}</b></td>
@@ -784,6 +793,16 @@ function renderSettings(){
     <button class="btn" data-act="addCourse" style="margin-top:8px">Add course</button>
   </div>
   <div class="card">
+    <h2>Scorecard scanning</h2>
+    <p class="small muted" style="margin:0 0 10px">Reading scorecard photos uses Claude with your own Anthropic API key. The key is saved only on this device. It isn't in backups or the app's code. Each round costs roughly 5 to 10 cents.</p>
+    ${getApiKey() ? `
+      <div class="row"><span class="pill ok">Key saved</span><span class="small muted grow">…${esc(getApiKey().slice(-4))}</span>
+        <button class="btn sm" data-act="testKey">Test</button><button class="btn sm danger" data-act="removeKey">Remove</button></div>` : `
+      <div class="row"><input id="apiKeyIn" type="password" autocomplete="off" placeholder="sk-ant-…" class="grow" style="flex:1;min-width:180px"><button class="btn primary" data-act="saveKey">Save key</button></div>
+      <p class="small muted" style="margin:8px 0 0">Get a key at console.anthropic.com → API Keys, after adding a few dollars of credit under Billing.</p>`}
+    <p class="small" id="keyStatus" style="margin:8px 0 0"></p>
+  </div>
+  <div class="card">
     <h2>Schedule</h2>
     <ul class="list">
       ${[...S.schedule].map((x, i) => ({ x, i })).sort((a, b) => a.x.date.localeCompare(b.x.date)).map(({ x, i }) => `<li style="flex-wrap:wrap">
@@ -909,6 +928,16 @@ document.addEventListener("click", ev => {
     }
     case "addSched": S.schedule.push({ date: nextSaturday(), course: S.courses[0] ? S.courses[0].name : "", teeTime: "" }); save(); render(); break;
     case "delSched": if (!confirm("Remove this event from the schedule?")) return; S.schedule.splice(+b.dataset.i, 1); save(); render(); break;
+    case "saveKey": {
+      const k = $("#apiKeyIn").value.trim();
+      if (!k.startsWith("sk-ant-")) return toast("That doesn't look like an Anthropic key (sk-ant-…)");
+      setApiKey(k); render(); toast("Key saved on this device"); break;
+    }
+    case "removeKey": if (!confirm("Remove the API key from this device?")) return; setApiKey(""); render(); break;
+    case "testKey": testKey(); break;
+    case "scan": $("#scanFile").click(); break;
+    case "scanApply": applyScan(); break;
+    case "scanCancel": scan = null; render(); break;
     case "export": exportData(); break;
     case "import": $("#importFile").click(); break;
   }
@@ -917,10 +946,18 @@ document.addEventListener("click", ev => {
 document.addEventListener("input", ev => {
   const t = ev.target;
   const r = activeRound();
+  if (t.dataset.scanhole != null){
+    const row = scan.rows[+t.dataset.scanrow]; const v = parseInt(t.value, 10);
+    row.holes[+t.dataset.scanhole] = isNaN(v) ? 0 : v;
+    t.classList.remove("unclear");
+    const g = $("#scangross-" + t.dataset.scanrow); if (g) g.textContent = scanGross(row);
+    return;
+  }
+  if (t.dataset.scanhcp != null){ scan.rows[+t.dataset.scanhcp].hcp = t.value.trim(); return; }
   if (t.dataset.ef){
     const e = r.entries.find(x => x.playerId === t.dataset.id);
     e[t.dataset.ef] = t.value.trim();
-    if (t.dataset.ef === "gross"){ e.grossOnly = null; e.netOnly = null; }
+    if (t.dataset.ef === "gross"){ e.grossOnly = null; e.netOnly = null; e.holes = null; }
     if (t.dataset.ef === "hcp"){ rememberHcp(e); e.netOnly = null; }
     const n = isGuest(e) ? null : netOf(e);
     $("#net-" + e.playerId).textContent = n != null ? n : "—";
@@ -955,6 +992,8 @@ document.addEventListener("change", ev => {
   }
   else if (t.dataset.ctp){ r.ctp = r.ctp || {}; r.ctp[t.dataset.ctp] = t.value; save(); render(); }
   else if (t.id === "importFile") importData(t.files[0]);
+  else if (t.id === "scanFile"){ const files = [...t.files]; t.value = ""; if (files.length) runScan(files); }
+  else if (t.dataset.scanmap != null){ scan.rows[+t.dataset.scanmap].target = t.value; }
 });
 
 function copyText(txt){
@@ -1007,6 +1046,191 @@ function importData(file){
     $("#importFile").value = "";
   };
   fr.readAsText(file);
+}
+
+/* ============ Scorecard scanning (Claude vision) ============ */
+const KEY_STORE = "castleHighGolf.apiKey";   // kept apart from S so it never goes into backups
+const SDK_URL = "./vendor/anthropic-sdk-1.8.0.js";
+const SCAN_MODEL = "claude-opus-5-5";
+function getApiKey(){ try { return localStorage.getItem(KEY_STORE) || ""; } catch(e){ return ""; } }
+function setApiKey(k){ try { k ? localStorage.setItem(KEY_STORE, k) : localStorage.removeItem(KEY_STORE); } catch(e){} }
+let scan = null; // { status, error, rows:[{name, target, holes[18], unclear[], hcp, writtenTotal}], notes, usage, roundId }
+
+async function claudeClient(){
+  const { default: Anthropic } = await import(SDK_URL);
+  // The key belongs to the person using this device and never leaves it except to call Anthropic.
+  return new Anthropic({ apiKey: getApiKey(), dangerouslyAllowBrowser: true, maxRetries: 2 });
+}
+function apiErrorText(err){
+  const st = err && err.status;
+  if (st === 401) return "The API key was rejected. Check it in Settings.";
+  if (st === 402 || /credit/i.test(err && err.message || "")) return "Your Anthropic account is out of credit. Add some under Billing at console.anthropic.com.";
+  if (st === 429) return "Anthropic is busy or your rate limit was hit. Wait a minute and try again.";
+  if (st >= 500) return "Anthropic had a server problem. Try again in a minute.";
+  if (!navigator.onLine) return "You're offline. Scanning needs an internet connection.";
+  return "Couldn't reach Anthropic: " + ((err && err.message) || "unknown error");
+}
+async function testKey(){
+  const st = $("#keyStatus"); st.textContent = "Testing…";
+  try {
+    const c = await claudeClient();
+    await c.models.retrieve(SCAN_MODEL);
+    st.textContent = "✓ Key works.";
+  } catch(e){ st.textContent = apiErrorText(e); }
+}
+
+/* Shrink phone photos so uploads are quick and cheap (long edge 1800px, JPEG). */
+function shrinkImage(file){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const max = 1800, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Couldn't open " + file.name)); };
+    img.src = url;
+  });
+}
+
+const SCAN_SCHEMA = {
+  type: "object",
+  properties: {
+    players: { type: "array", items: {
+      type: "object",
+      properties: {
+        name_on_card: { type: "string" },
+        roster_match: { type: "string", description: "Exact name from the field list if this is clearly that player, otherwise empty string" },
+        holes: { type: "array", items: { type: "integer" }, description: "18 hole scores in order 1-18; 0 when a hole is blank or unreadable" },
+        unclear_holes: { type: "array", items: { type: "integer" }, description: "Hole numbers (1-18) whose score you are not sure about" },
+        hcp_written: { type: "string", description: "Handicap written in the HCP column, or empty string if none" },
+        written_total: { type: "integer", description: "TOTAL written on the card, or 0 if none" }
+      },
+      required: ["name_on_card", "roster_match", "holes", "unclear_holes", "hcp_written", "written_total"],
+      additionalProperties: false
+    }},
+    course_on_card: { type: "string" },
+    notes: { type: "string", description: "Anything Chris should double-check, in one or two short sentences, or empty" }
+  },
+  required: ["players", "course_on_card", "notes"],
+  additionalProperties: false
+};
+
+function scanPrompt(r){
+  const names = r.entries.map(e => e.name);
+  const roster = S.players.filter(p => !p.archived).map(p => p.name);
+  return `These are photos of paper golf scorecards from a Castle High Golf Club tournament at ${r.course} on ${fmtDate(r.date)}.
+
+Read every player's hole-by-hole scores.
+- Players are written in the rows above and below the HOLE row. A card can have up to four players. Different photos may show different cards, or the front and back of the same card; combine them so each player appears once.
+- Tick marks after a score (like 5' or 6\u2032\u2032) are putt marks. The digit alone is the score.
+- Scratched-out or overwritten numbers are common: use the final number. If you can't tell, put your best reading and list that hole in unclear_holes. Use 0 only for a blank hole.
+- Copy the handicap from the HCP column exactly as written, or empty if blank, a dash or crossed out.
+- written_total is what the player wrote as TOTAL (don't calculate it).
+
+Players signed up this round: ${names.join(", ") || "(none yet)"}.
+Other club players: ${roster.filter(n => !names.includes(n)).join(", ")}.
+Set roster_match to the exact name from these lists when the name on the card clearly means that person (first names and nicknames count). Leave it empty if unsure.`;
+}
+
+async function runScan(files){
+  const r = activeRound(); if (!r) return;
+  if (!getApiKey()){ toast("Add your Anthropic API key in Settings first"); ui.tab = "settings"; render(); return; }
+  scan = { status: "working", rows: [], roundId: r.id, count: files.length }; render();
+  try {
+    const images = await Promise.all(files.map(shrinkImage));
+    const client = await claudeClient();
+    const msg = await client.beta.messages.create({
+      model: SCAN_MODEL,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCAN_SCHEMA } },
+      messages: [{ role: "user", content: [
+        ...images.map(data => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } })),
+        { type: "text", text: scanPrompt(r) }
+      ]}]
+    });
+    if (msg.stop_reason === "refusal") throw new Error("Claude declined to read these photos. Try clearer photos.");
+    if (msg.stop_reason === "max_tokens") throw new Error("The answer was cut off. Try fewer photos at a time.");
+    const text = msg.content.filter(b => b.type === "text").map(b => b.text).join("");
+    const out = JSON.parse(text);
+    const byName = n => r.entries.find(e => e.name.toLowerCase() === String(n || "").toLowerCase())
+      || S.players.find(p => !p.archived && p.name.toLowerCase() === String(n || "").toLowerCase());
+    scan.rows = out.players.map(pl => {
+      const holes = Array.from({ length: 18 }, (_, i) => Number.isInteger(pl.holes[i]) ? pl.holes[i] : 0);
+      const m = byName(pl.roster_match) || byName(pl.name_on_card);
+      return { name: pl.name_on_card, target: m ? (m.playerId || m.id) : "", holes, unclear: pl.unclear_holes || [],
+               hcp: pl.hcp_written || "", writtenTotal: pl.written_total || 0 };
+    });
+    scan.notes = out.notes; scan.courseOnCard = out.course_on_card;
+    const u = msg.usage || {};
+    scan.cost = ((u.input_tokens || 0) * 4 + (u.output_tokens || 0) * 20) / 1e6;
+    scan.status = "review";
+  } catch(e){
+    scan.status = "error";
+    scan.error = e instanceof SyntaxError ? "Claude's answer couldn't be read. Try again." : (e.status ? apiErrorText(e) : (e.message || String(e)));
+  }
+  if (ui.tab === "round") render();
+}
+const scanGross = row => row.holes.reduce((a, b) => a + (b || 0), 0);
+
+function renderScanCard(r){
+  if (!scan || scan.roundId !== r.id){
+    return `<div class="card row"><div class="grow"><b>Scan scorecards</b><div class="small muted">Take or choose photos of the cards and Claude fills in the scores.${getApiKey() ? "" : " Needs your API key in Settings."}</div></div>
+      <button class="btn primary" data-act="scan">📷 Scan</button></div>`;
+  }
+  if (scan.status === "working") return `<div class="card"><span class="spinner"></span>Reading ${scan.count} photo${scan.count === 1 ? "" : "s"}… this takes about 20 to 60 seconds.</div>`;
+  if (scan.status === "error") return `<div class="card" style="border-color:var(--red)"><b style="color:var(--red)">Scan didn't work</b><p class="small">${esc(scan.error)}</p>
+      <div class="row"><button class="btn primary" data-act="scan">Try again</button><button class="btn" data-act="scanCancel">Close</button></div></div>`;
+  const inRound = new Set(r.entries.map(e => e.playerId));
+  const opts = sel => `<option value="">Skip this player</option>
+    <optgroup label="In this round">${r.entries.map(e => `<option value="${e.playerId}" ${sel === e.playerId ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</optgroup>
+    <optgroup label="Add to round">${S.players.filter(p => !p.archived && !inRound.has(p.id)).sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option value="${p.id}" ${sel === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`;
+  return `<div class="card" style="border-color:var(--green-2)">
+    <h2>Check the scanned scores</h2>
+    <p class="small muted" style="margin:0 0 10px">Fix anything that's wrong, then tap Use these scores. Holes Claude wasn't sure about are highlighted. Gross is the sum of the holes.${scan.cost ? ` (This scan cost about ${money(Math.max(0.01, scan.cost))}.)` : ""}</p>
+    ${scan.notes ? `<p class="small" style="color:var(--amber);margin:0 0 10px">⚠️ ${esc(scan.notes)}</p>` : ""}
+    ${scan.courseOnCard && scan.courseOnCard.toLowerCase().indexOf(r.course.split(" ")[0].toLowerCase()) < 0 ? `<p class="small" style="color:var(--amber);margin:0 0 10px">⚠️ The card says “${esc(scan.courseOnCard)}”, but this round is at ${esc(r.course)}.</p>` : ""}
+    ${scan.rows.map((row, i) => {
+      const g = scanGross(row);
+      return `<div class="scanbox">
+        <div class="row" style="margin-bottom:4px"><span class="small muted">On card: <b>${esc(row.name)}</b></span></div>
+        <select data-scanmap="${i}">${opts(row.target)}</select>
+        <div class="holes">${row.holes.map((h, j) => `<label>${j + 1}<input inputmode="numeric" pattern="[0-9]*" data-scanrow="${i}" data-scanhole="${j}" value="${h || ""}" class="${row.unclear.includes(j + 1) || !h ? "unclear" : ""}"></label>`).join("")}</div>
+        <div class="row small">
+          <span>Gross <b id="scangross-${i}">${g}</b></span>
+          ${row.writtenTotal && row.writtenTotal !== g ? `<span style="color:var(--amber)">card total says ${row.writtenTotal}</span>` : ""}
+          <span class="grow"></span>
+          <span>Course HCP on card</span><input data-scanhcp="${i}" value="${esc(row.hcp)}" style="width:70px;min-height:34px;padding:4px 6px">
+        </div>
+      </div>`;
+    }).join("")}
+    ${!scan.rows.length ? `<p>No players were found in the photos.</p>` : ""}
+    <div class="row"><button class="btn" data-act="scanCancel">Discard</button><span class="grow"></span><button class="btn primary" data-act="scanApply">Use these scores</button></div>
+  </div>`;
+}
+
+function applyScan(){
+  const r = roundById(scan.roundId); if (!r) return;
+  const used = scan.rows.filter(x => x.target);
+  const dup = used.map(x => x.target).filter((id, i, a) => a.indexOf(id) !== i);
+  if (dup.length) return toast("Two scanned rows are set to the same player");
+  const blank = used.filter(x => x.holes.some(h => !h));
+  if (blank.length && !confirm(`${blank.map(x => x.name).join(", ")} ${blank.length === 1 ? "has" : "have"} blank holes. Use the scores anyway?`)) return;
+  used.forEach(row => {
+    let e = r.entries.find(x => x.playerId === row.target);
+    if (!e){ const p = playerById(row.target); if (!p) return; e = newEntry(p); r.entries.push(e); }
+    e.holes = row.holes.slice();
+    e.gross = String(scanGross(row)); e.grossOnly = null; e.netOnly = null;
+    // Course handicap: keep what's already entered (from Squabbit); fill from the card only when blank
+    if (!isGuest(e) && !String(e.hcp || "").trim() && row.hcp){ e.hcp = row.hcp; rememberHcp(e); }
+  });
+  scan = null; save(); render(); toast(`Scores filled in for ${used.length} player${used.length === 1 ? "" : "s"}`);
 }
 
 /* Offline support when served over http(s) */

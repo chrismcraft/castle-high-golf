@@ -25,3 +25,10 @@ The app needs to be at a web address (https) so Safari can open it and save it t
 
 ## Data
 History is stored on each device separately (iPhone and iPad don't sync automatically). Use **Settings → Export backup** on one device and **Import backup** on the other to copy data across, and export now and then as a backup.
+
+## Scanning scorecards
+On the Scores tab, tap **📷 Scan** and take or choose photos of the cards. Claude reads each player's hole scores, then you check them (unsure holes are highlighted) and tap **Use these scores**. Gross is always the sum of the holes. Course handicaps you already entered from Squabbit are kept; the card's HCP only fills in blanks.
+
+Setup (once per device): create an API key at console.anthropic.com (add a few dollars of credit under Billing first), then paste it in **Settings → Scorecard scanning**. The key is stored only on that device, never in backups or this repository. Each scan costs roughly 5–10 cents. You can set a monthly spend limit in the Anthropic console.
+
+`vendor/anthropic-sdk-1.8.0.js` is the official Anthropic JavaScript SDK bundled for the browser.
