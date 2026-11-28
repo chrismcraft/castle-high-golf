@@ -131,6 +131,22 @@ pre.summary{white-space:pre;overflow-x:auto;background:var(--bg);border:1px soli
 .toast.show{opacity:1}
 .medal{font-size:18px}
 .hidden{display:none !important}
+.hero{background:linear-gradient(135deg,var(--green),var(--green-2));color:#fff;border:0}
+@media (prefers-color-scheme: dark){ .hero{background:linear-gradient(135deg,#1d4a2c,#2a6b40)} }
+.hero .muted,.hero .small{color:rgba(255,255,255,.85)}
+.hero h2{font-size:22px;margin:2px 0 4px}
+.hero .kicker{font-size:12px;letter-spacing:.6px;text-transform:uppercase;opacity:.85;font-weight:700}
+.facts{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 14px;font-size:14px}
+.podium .grow{flex:1}
+.hero .btn{background:#fff;color:var(--green);border:0;font-size:17px;min-height:50px}
+@media (prefers-color-scheme: dark){ .hero .btn{background:#e8f3eb;color:#16301f} }
+.hero.resume{background:linear-gradient(135deg,#8a5a00,#b8892b)}
+.homegrid{display:grid;grid-template-columns:1fr;gap:0 12px}
+@media (min-width:700px){ .homegrid{grid-template-columns:1fr 1fr} }
+.rowlink{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:var(--ink);font:inherit}
+.rowlink:first-of-type{border-top:0}
+.rowlink .chev{color:var(--muted);font-size:20px}
+.podium div{display:flex;gap:8px;align-items:baseline;padding:3px 0}
 .holes{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin:6px 0}
 .holes label{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--muted)}
 .holes input{padding:6px 0;text-align:center;min-height:36px;font-size:16px;width:100%}
@@ -148,6 +164,7 @@ a{color:var(--green-2)}
 </header>
 <main id="app"></main>
 <nav class="tabs" id="tabs">
+  <button data-tab="home"><span class="ico">🏠</span>Home</button>
   <button data-tab="round"><span class="ico">⛳</span>Round</button>
   <button data-tab="history"><span class="ico">📅</span>History</button>
   <button data-tab="players"><span class="ico">👥</span>Players</button>
@@ -423,18 +440,19 @@ function summaryText(r){
 }
 
 /* ============ UI state ============ */
-let ui = { tab: "round", sub: "setup", viewRoundId: null, editPlayerId: null };
+let ui = { tab: "home", sub: "setup", viewRoundId: null, editPlayerId: null };
 
 function setHeader(){
   const r = activeRound();
-  $("#hdrSub").textContent = ui.tab === "round" && r ? `${r.course} · ${fmtDate(r.date)}` : "Tournament scoring";
+  $("#hdrSub").textContent = ui.tab === "round" && r ? `${r.course} · ${fmtDate(r.date)}` : ui.tab === "home" ? new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "Tournament scoring";
 }
 function activeRound(){ return roundById(ui.viewRoundId || S.currentRoundId); }
 
 function render(){
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === ui.tab));
   const el = $("#app");
-  if (ui.tab === "round") el.innerHTML = renderRound();
+  if (ui.tab === "home") el.innerHTML = renderHome();
+  else if (ui.tab === "round") el.innerHTML = renderRound();
   else if (ui.tab === "history") el.innerHTML = renderHistory();
   else if (ui.tab === "players") el.innerHTML = renderPlayers();
   else el.innerHTML = renderSettings();
@@ -678,6 +696,100 @@ function renderResults(r){
   </div>` : `<div class="card"><button class="btn block" data-act="closeView">Back to history</button></div>`}`;
 }
 
+/* ---------- Home tab ---------- */
+function daysUntil(iso){
+  const [y, m, d] = iso.split("-").map(Number);
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, d) - t) / 86400000);
+}
+function whenLabel(iso){
+  const n = daysUntil(iso);
+  return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n > 1 ? `In ${n} days` : `${-n} day${n === -1 ? "" : "s"} ago`;
+}
+function renderHome(){
+  const cur = roundById(S.currentRoundId);
+  const nx = nextScheduled();
+  const done = S.rounds.filter(r => r.id !== S.currentRoundId).sort((a, b) => b.date.localeCompare(a.date));
+  const year = String((nx && nx.date) || (done[0] && done[0].date) || new Date().getFullYear()).slice(0, 4);
+  const latest = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date))[0];
+  const carry = latest ? computeResults(latest).ctpLeft : 0;
+  const sched = S.schedule.filter(x => x.date.startsWith(year));
+  const playedThisYear = S.rounds.filter(r => r.date.startsWith(year)).length;
+  const medals = ["🥇", "🥈", "🥉"];
+  let h = "";
+
+  if (cur){
+    const R = computeResults(cur);
+    const scored = cur.entries.filter(e => (isGuest(e) ? grossOf(e) : netOf(e)) != null).length;
+    const paid = cur.entries.filter(e => e.paidBuyIn).length;
+    const nextStep = !cur.entries.length ? ["setup", "Pick players"] : paid < cur.entries.length ? ["money", "Collect payments"]
+      : scored < cur.entries.length ? ["scores", "Enter scores"] : ["results", "See results"];
+    h += `<div class="card hero resume">
+      <div class="kicker">Round in progress</div>
+      <h2>${esc(cur.course)}</h2>
+      <div class="small">${fmtDate(cur.date)}${cur.teeTime ? " · " + esc(cur.teeTime) : ""}${cur.host ? " · Host " + esc(cur.host) : ""}</div>
+      <div class="facts"><span>👥 ${cur.entries.length} players</span><span>💵 ${paid}/${cur.entries.length} paid</span><span>✏️ ${scored}/${cur.entries.length} scored</span>${R.gfHost.length ? `<span>🏦 Host owes course ${R.fee ? money(R.fee * R.gfHost.length) : R.gfHost.length + " fees"}</span>` : ""}</div>
+      <button class="btn block" data-act="resume" data-v="${nextStep[0]}">Resume: ${nextStep[1]} →</button>
+    </div>`;
+  }
+
+  if (nx){
+    const course = S.courses.find(c => c.name === nx.course);
+    h += `<div class="card ${cur ? "" : "hero"}">
+      <div class="kicker ${cur ? "muted small" : ""}">Next tournament · ${whenLabel(nx.date)}</div>
+      <h2>${esc(nx.course)}</h2>
+      <div class="small ${cur ? "muted" : ""}">${fmtDate(nx.date)}${nx.teeTime ? " · Tee time " + esc(nx.teeTime) : ""}</div>
+      <div class="facts ${cur ? "muted" : ""}">${course && course.par3s.length ? `<span>⛳ Par 3s: ${course.par3s.map(n => "#" + n).join(", ")}</span>` : ""}${S.settings.defaultGreenFee ? `<span>💵 Green fee ${money(Number(S.settings.defaultGreenFee))}</span>` : ""}${carry ? `<span>🎯 CTP carryover ${money(carry)}</span>` : ""}</div>
+      ${cur ? `<p class="small muted" style="margin:0">Finish the round in progress to start this one.</p>`
+            : `<button class="btn block" data-act="startNext">Start tournament →</button>`}
+    </div>`;
+  } else if (!cur){
+    h += `<div class="card hero"><div class="kicker">No tournament scheduled</div><h2>Start a round</h2>
+      <p class="small">Add upcoming dates in Settings → Schedule, or start a round now.</p>
+      <button class="btn block" data-act="goTab" data-v="round">Start a round →</button></div>`;
+  }
+
+  h += `<div class="homegrid">`;
+  // Last results
+  const last = done[0];
+  if (last){
+    const R = computeResults(last);
+    const top = R.board.filter(b => b.place <= 3);
+    const ctpW = R.holes.filter(x => x.playerId).map(x => { const e = last.entries.find(y => y.playerId === x.playerId); return `#${x.hole} ${e ? esc(e.name) : "?"}`; });
+    h += `<div class="card">
+      <div class="row"><h2 class="grow" style="margin:0">Last results</h2><button class="btn sm" data-act="openRound" data-id="${last.id}">Open</button></div>
+      <p class="small muted" style="margin:4px 0 8px">${esc(last.course)} · ${fmtDate(last.date)} · ${last.entries.length} players</p>
+      <div class="podium">${top.length ? top.map(b => `<div><span class="medal">${medals[b.place - 1]}</span><b class="grow">${esc(b.e.name)}</b><span class="small muted">net ${b.net}</span><span>${b.won ? money(b.won) : ""}</span></div>`).join("") : `<div class="muted small">No scores entered.</div>`}</div>
+      ${ctpW.length ? `<p class="small" style="margin:8px 0 0">🎯 CTP ${money(R.perHole)} each: ${ctpW.join(", ")}</p>` : ""}
+    </div>`;
+  }
+  // Season leaders
+  const st = seasonStats(year).filter(x => x.rounds > 0);
+  if (st.length){
+    h += `<div class="card">
+      <div class="row"><h2 class="grow" style="margin:0">${year} money list</h2><button class="btn sm" data-act="goTab" data-v="history">All</button></div>
+      <p class="small muted" style="margin:4px 0 6px">${playedThisYear} of ${sched.length || "?"} events played · CTP carryover now ${money(carry)}</p>
+      <table><thead><tr><th></th><th>Player</th><th class="num">Wins</th><th class="num">Won</th></tr></thead><tbody>
+      ${st.slice(0, 5).map((x, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(x.name)}</td><td class="num">${x.wins}</td><td class="num"><b>${money(x.won)}</b></td></tr>`).join("")}
+      </tbody></table>
+    </div>`;
+  }
+  h += `</div>`;
+  // Recent rounds
+  if (done.length > 1){
+    h += `<div class="card"><div class="row"><h2 class="grow" style="margin:0 0 4px">Recent rounds</h2><button class="btn sm" data-act="goTab" data-v="history">History</button></div>
+      ${done.slice(0, 5).map(r => {
+        const R = computeResults(r);
+        const win = R.board.filter(b => b.place === 1).map(b => b.e.name).join(" & ");
+        return `<button class="rowlink" data-act="openRound" data-id="${r.id}">
+          <div class="grow"><b>${fmtDate(r.date)}</b><div class="small muted">${esc(r.course)} · ${r.entries.length} players${win ? " · 🥇 " + esc(win) : ""}</div></div>
+          <span class="small" style="white-space:nowrap">${money(R.totalPaid)} paid</span><span class="chev">›</span></button>`;
+      }).join("")}</div>`;
+  }
+  if (!S.rounds.length && !nx) h += `<div class="card empty">No rounds yet.</div>`;
+  return h;
+}
+
 /* ---------- History tab ---------- */
 function renderHistory(){
   const rounds = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date));
@@ -830,16 +942,16 @@ function rememberHcp(e){
   const p = playerById(e.playerId);
   if (p){ p.hcp = String(e.hcp ?? ""); }
 }
-function startRound(){
+function startRound(ev){
   const last = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date))[0];
-  const copy = $("#nrCopy") && $("#nrCopy").checked && last;
+  const copy = !ev && $("#nrCopy") && $("#nrCopy").checked && last;
   const r = {
     id: uid(),
-    date: $("#nrDate").value || nextSaturday(),
-    course: $("#nrCourse").value,
-    teeTime: $("#nrTee").value.trim(),
-    host: $("#nrHost").value.trim(),
-    greenFee: $("#nrFee").value.trim(),
+    date: ev ? ev.date : ($("#nrDate").value || nextSaturday()),
+    course: ev ? ev.course : $("#nrCourse").value,
+    teeTime: ev ? (ev.teeTime || "") : $("#nrTee").value.trim(),
+    host: ev ? (S.settings.defaultHost || "") : $("#nrHost").value.trim(),
+    greenFee: ev ? (S.settings.defaultGreenFee || "") : $("#nrFee").value.trim(),
     jackpotPerMember: Number(S.settings.jackpotPerMember) || 0,
     ctpPerPlayer: Number(S.settings.ctpPerPlayer) || 0,
     entries: [],
@@ -857,7 +969,8 @@ function startRound(){
   S.currentRoundId = r.id;
   ui.viewRoundId = null;
   ui.sub = "setup";
-  save(); render();
+  ui.tab = "round";
+  save(); render(); window.scrollTo(0, 0);
 }
 function newEntry(p){ return { playerId: p.id, name: p.name, guest: playerIsGuest(p), hcp: playerIsGuest(p) ? "" : (p.hcp ?? ""), paidBuyIn: false, green: "unpaid", gross: "" }; }
 
@@ -871,6 +984,9 @@ document.addEventListener("click", ev => {
   switch (act){
     case "sub": ui.sub = b.dataset.v; render(); window.scrollTo(0, 0); break;
     case "startRound": startRound(); break;
+    case "startNext": { const nx = nextScheduled(); if (nx) startRound(nx); else { ui.tab = "round"; render(); } break; }
+    case "resume": ui.viewRoundId = null; ui.tab = "round"; ui.sub = b.dataset.v || "setup"; render(); window.scrollTo(0, 0); break;
+    case "goTab": ui.tab = b.dataset.v; render(); window.scrollTo(0, 0); break;
     case "togglePlayer": {
       const i = r.entries.findIndex(e => e.playerId === id);
       if (i >= 0){
@@ -898,7 +1014,7 @@ document.addEventListener("click", ev => {
       if (S.currentRoundId === r.id) S.currentRoundId = null;
       ui.viewRoundId = null; save(); render(); break;
     case "finishRound":
-      r.finishedAt = Date.now(); S.currentRoundId = null; ui.viewRoundId = null; ui.tab = "history";
+      r.finishedAt = Date.now(); S.currentRoundId = null; ui.viewRoundId = null; ui.tab = "home";
       save(); render(); toast("Round saved to history"); break;
     case "openRound": ui.viewRoundId = id; ui.tab = "round"; ui.sub = "results"; render(); window.scrollTo(0, 0); break;
     case "closeView": ui.viewRoundId = null; ui.tab = "history"; render(); break;
