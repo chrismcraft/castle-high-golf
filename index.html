@@ -527,7 +527,7 @@ function courseOptions(sel){
 function renderNewRound(){
   const last = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date))[0];
   const nx = nextScheduled();
-  const schedYear = (nx ? nx.date : new Date().toISOString()).slice(0, 4);
+  const schedYear = curYear();
   const sched = [...S.schedule].filter(x => x.date.startsWith(schedYear)).sort((a, b) => a.date.localeCompare(b.date));
   const played = new Set(S.rounds.map(r => r.date));
   return `
@@ -546,7 +546,7 @@ function renderNewRound(){
     ${last ? `<label class="pick" style="margin-top:12px" id="nrCopyWrap"><input type="checkbox" id="nrCopy" style="width:auto;min-height:0"> <span>Start with last round's players (${last.entries.length})</span></label>` : ""}
     <div style="margin-top:12px"><button class="btn primary block" data-act="startRound">Start round</button></div>
   </div>
-  ${sched.length ? `<div class="card"><h2>${sched[0].date.slice(0, 4)} schedule</h2><ul class="list sched">${sched.map(x => `
+  ${S.schedule.length ? `<div class="card"><h2>Schedule</h2>${yearSeg()}${sched.length ? "" : `<p class="small muted">No events in ${schedYear}.</p>`}<ul class="list sched">${sched.map(x => `
     <li class="${played.has(x.date) ? "past" : ""} ${nx && nx.date === x.date ? "next" : ""}">
       <div class="grow"><b>${fmtDate(x.date)}</b><div class="small muted">${esc(x.course)}${x.teeTime ? " · " + esc(x.teeTime) : ""}</div></div>
       ${played.has(x.date) ? `<span class="pill ok">played</span>` : (nx && nx.date === x.date ? `<span class="pill warn">next</span>` : "")}
@@ -747,6 +747,27 @@ function renderStatusCard(r){
   </div>`;
 }
 
+/* ---------- Year switcher ---------- */
+function allYears(){
+  const ys = new Set([...S.schedule.map(x => x.date.slice(0, 4)), ...S.rounds.map(r => r.date.slice(0, 4))]);
+  ys.add(String(new Date().getFullYear()));
+  return [...ys].filter(Boolean).sort();
+}
+function defaultYear(){
+  const today = new Date().toISOString().slice(0, 10);
+  const thisYear = today.slice(0, 4);
+  // stay on this year while it still has events or rounds; otherwise jump to the next scheduled season
+  if (S.schedule.some(x => x.date.startsWith(thisYear) && x.date >= today) || S.rounds.some(r => r.id === S.currentRoundId)) return thisYear;
+  const nx = nextScheduled();
+  return nx ? nx.date.slice(0, 4) : thisYear;
+}
+function curYear(){ const ys = allYears(); return ys.includes(ui.year) ? ui.year : defaultYear(); }
+function yearSeg(){
+  const ys = allYears(), cy = curYear();
+  if (ys.length < 2) return "";
+  return `<div class="seg" style="margin-bottom:10px">${ys.map(y => `<button class="${y === cy ? "on" : ""}" data-act="year" data-v="${y}">${y}</button>`).join("")}</div>`;
+}
+
 /* ---------- Home tab ---------- */
 function daysUntil(iso){
   const [y, m, d] = iso.split("-").map(Number);
@@ -846,12 +867,14 @@ function renderHome(){
 
 /* ---------- History tab ---------- */
 function renderHistory(){
-  const rounds = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date));
-  if (!rounds.length) return `<div class="card empty">No rounds yet. Start one on the Round tab.</div>`;
-  const year = new Date().getFullYear();
+  if (!S.rounds.length) return `<div class="card empty">No rounds yet. Start one on the Round tab.</div>`;
+  const year = curYear();
+  const rounds = S.rounds.filter(r => r.date.startsWith(year)).sort((a, b) => b.date.localeCompare(a.date));
   return `
+  ${yearSeg()}
   <div class="card">
-    <h2>Past rounds</h2>
+    <h2>${year} rounds</h2>
+    ${rounds.length ? "" : `<p class="small muted">No rounds played in ${year} yet.</p>`}
     <ul class="list">
     ${rounds.map(r => {
       const R = computeResults(r);
@@ -970,8 +993,9 @@ function renderSettings(){
   </div>
   <div class="card">
     <h2>Schedule</h2>
+    ${yearSeg()}
     <ul class="list">
-      ${[...S.schedule].map((x, i) => ({ x, i })).sort((a, b) => a.x.date.localeCompare(b.x.date)).map(({ x, i }) => `<li style="flex-wrap:wrap">
+      ${[...S.schedule].map((x, i) => ({ x, i })).filter(({ x }) => x.date.startsWith(curYear())).sort((a, b) => a.x.date.localeCompare(b.x.date)).map(({ x, i }) => `<li style="flex-wrap:wrap">
         <input type="date" data-schf="date" data-i="${i}" value="${esc(x.date)}" style="flex:1;min-width:140px">
         <select data-schf="course" data-i="${i}" style="flex:2;min-width:150px">${courseOptions(x.course)}</select>
         <input data-schf="teeTime" data-i="${i}" value="${esc(x.teeTime || "")}" placeholder="Tee time" style="flex:1;min-width:90px;max-width:120px">
@@ -1040,6 +1064,7 @@ document.addEventListener("click", ev => {
     case "startRound": startRound(); break;
     case "startNext": { const nx = nextScheduled(); if (nx) startRound(nx); else { ui.tab = "round"; render(); } break; }
     case "resume": ui.viewRoundId = null; ui.tab = "round"; ui.sub = b.dataset.v || "setup"; render(); window.scrollTo(0, 0); break;
+    case "year": ui.year = b.dataset.v; render(); break;
     case "goTab": ui.tab = b.dataset.v; render(); window.scrollTo(0, 0); break;
     case "togglePlayer": {
       const i = r.entries.findIndex(e => e.playerId === id);
@@ -1110,7 +1135,7 @@ document.addEventListener("click", ev => {
       if (!confirm(`Remove ${c.name}? Past rounds keep their results.`)) return;
       S.courses.splice(+b.dataset.i, 1); save(); render(); break;
     }
-    case "addSched": S.schedule.push({ date: nextSaturday(), course: S.courses[0] ? S.courses[0].name : "", teeTime: "" }); save(); render(); break;
+    case "addSched": S.schedule.push({ date: curYear() === nextSaturday().slice(0, 4) ? nextSaturday() : curYear() + "-01-01", course: S.courses[0] ? S.courses[0].name : "", teeTime: "" }); save(); render(); break;
     case "delSched": if (!confirm("Remove this event from the schedule?")) return; S.schedule.splice(+b.dataset.i, 1); save(); render(); break;
     case "saveKey": {
       const k = $("#apiKeyIn").value.trim();
