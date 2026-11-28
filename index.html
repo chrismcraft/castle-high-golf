@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Castle High">
+<meta name="theme-color" content="#1f5130">
+<title>Castle High Golf</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f3f5f1; --card:#ffffff; --ink:#1b231d; --muted:#66716a; --line:#dfe4dc;
+  --green:#1f5130; --green-2:#2f7a48; --green-soft:#e3efe5; --gold:#b8892b;
+  --red:#b23b2e; --red-soft:#f8e5e2; --amber:#9a6a00; --amber-soft:#fbf0d6;
+  --blue:#285a8c; --blue-soft:#e2ecf7;
+  --radius:14px; --tap:44px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#101511; --card:#1a211c; --ink:#e8ede9; --muted:#9aa69e; --line:#2c3730;
+    --green:#5fb27b; --green-2:#7cc896; --green-soft:#1f3326; --gold:#d9aa4a;
+    --red:#ff8a7c; --red-soft:#3a2120; --amber:#f0c060; --amber-soft:#3a3018;
+    --blue:#8cb8e6; --blue-soft:#1d2a38;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font:16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust:100%;
+  padding-bottom:calc(76px + env(safe-area-inset-bottom));
+}
+header.top{
+  position:sticky; top:0; z-index:20;
+  background:var(--green); color:#fff;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+}
+@media (prefers-color-scheme: dark){ header.top{background:#16301f} }
+header.top h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.2px}
+header.top .sub{font-size:13px;opacity:.85}
+main{max-width:900px;margin:0 auto;padding:12px 16px}
+nav.tabs{
+  position:fixed;left:0;right:0;bottom:0;z-index:30;
+  display:flex;background:var(--card);border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+nav.tabs button{
+  flex:1;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;
+  padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px;
+}
+nav.tabs button .ico{font-size:22px;line-height:1}
+nav.tabs button.on{color:var(--green);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin:0 0 12px}
+.card h2{font-size:17px;margin:0 0 10px}
+.card h3{font-size:15px;margin:14px 0 8px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row > .grow{flex:1;min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:420px){ .grid2{grid-template-columns:1fr} }
+label.f{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+input,select,textarea{
+  font:inherit;font-size:16px;color:var(--ink);background:var(--bg);
+  border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:var(--tap);
+}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--green-2);outline-offset:0;border-color:transparent}
+button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn{
+  border:1px solid var(--line);background:var(--card);color:var(--ink);
+  border-radius:10px;padding:10px 14px;min-height:var(--tap);font-weight:600;
+}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+@media (prefers-color-scheme: dark){ .btn.primary{color:#0d1a11} }
+.btn.danger{color:var(--red);border-color:var(--red-soft)}
+.btn.block{width:100%}
+.btn.sm{padding:6px 10px;min-height:34px;font-size:14px}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;overflow-x:auto}
+.seg button{flex:1;border:0;background:none;padding:8px 10px;border-radius:8px;font-size:14px;color:var(--muted);white-space:nowrap;min-height:36px}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.subtabs{position:sticky;top:calc(58px + env(safe-area-inset-top));z-index:10;background:var(--bg);padding:6px 0 10px;margin-bottom:2px}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.pill.guest{background:var(--blue-soft);color:var(--blue);border-color:transparent}
+.pill.ok{background:var(--green-soft);color:var(--green);border-color:transparent}
+.pill.warn{background:var(--amber-soft);color:var(--amber);border-color:transparent}
+.pill.bad{background:var(--red-soft);color:var(--red);border-color:transparent}
+.list{list-style:none;margin:0;padding:0}
+.list > li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.list > li:first-child{border-top:0}
+.pick{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);width:100%;text-align:left;color:var(--ink);min-height:var(--tap)}
+.pick.on{border-color:var(--green-2);background:var(--green-soft)}
+.pick .box{width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;font-size:14px;color:#fff;flex:none}
+.pick.on .box{background:var(--green-2);border-color:var(--green-2)}
+.pickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.pentry{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card)}
+.pentry .name{font-weight:700;font-size:16px}
+.opt3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.opt3 button,.opt2 button{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:8px 4px;font-size:14px;color:var(--ink);min-height:40px}
+.opt2{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.opt3 button.on.host{background:var(--amber-soft);border-color:var(--amber);color:var(--amber);font-weight:700}
+.opt3 button.on.course,.opt2 button.on.yes{background:var(--green-soft);border-color:var(--green-2);color:var(--green);font-weight:700}
+.opt3 button.on.unpaid,.opt2 button.on.no{background:var(--red-soft);border-color:var(--red);color:var(--red);font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.scoretbl input{width:76px;text-align:center;padding:8px 4px}
+.scoretbl td{vertical-align:middle}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.stat > div{background:var(--bg);border-radius:10px;padding:10px}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+pre.summary{white-space:pre;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,Menlo,monospace;margin:0}
+.hostbox{border:2px solid var(--amber);background:var(--amber-soft);border-radius:12px;padding:12px;margin-bottom:12px}
+.hostbox b{color:var(--amber)}
+.empty{text-align:center;padding:30px 10px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.medal{font-size:18px}
+.hidden{display:none !important}
+a{color:var(--green-2)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Castle High Golf Club</h1>
+  <div class="sub" id="hdrSub">Tournament scoring</div>
+</header>
+<main id="app"></main>
+<nav class="tabs" id="tabs">
+  <button data-tab="round"><span class="ico">⛳</span>Round</button>
+  <button data-tab="history"><span class="ico">📅</span>History</button>
+  <button data-tab="players"><span class="ico">👥</span>Players</button>
+  <button data-tab="settings"><span class="ico">⚙️</span>Settings</button>
+</nav>
+<div class="toast" id="toast"></div>
+<input type="file" id="importFile" accept="application/json,.json" class="hidden">
+
+<script>
+"use strict";
+/* ============ Storage ============ */
+const KEY = "castleHighGolf.v1";
+const DEFAULT_COURSES = [
+  { name: "Royal Kunia Country Club", par3s: [5, 8, 13, 17] },
+  { name: "Mililani Golf Club", par3s: [3, 7, 12, 15] },
+  { name: "360 Ewa Beach Country Club", par3s: [6, 8, 13, 16] },
+  { name: "Hawaii Kai Championship Course", par3s: [5, 8, 10, 17] },
+  { name: "Coral Creek Golf Course", par3s: [2, 6, 13, 15] }
+];
+function freshState(){
+  return {
+    version: 1,
+    settings: { jackpotPerMember: 2, ctpPerPlayer: 4, defaultGreenFee: "", defaultHost: "" },
+    courses: JSON.parse(JSON.stringify(DEFAULT_COURSES)),
+    players: [],
+    rounds: [],
+    currentRoundId: null
+  };
+}
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)) || freshState(); } catch(e){ S = freshState(); }
+if (!S.courses || !S.courses.length) S.courses = JSON.parse(JSON.stringify(DEFAULT_COURSES));
+S.settings = Object.assign(freshState().settings, S.settings || {});
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch(e){ toast("Could not save — storage full or blocked"); }
+}
+/* Ask iOS to keep our data (best effort) */
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+
+/* ============ Helpers ============ */
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove("show"), 1800); }
+function nextSaturday(){
+  const d = new Date(); const add = (6 - d.getDay() + 7) % 7; d.setDate(d.getDate() + add);
+  return d.toISOString().slice(0, 10);
+}
+function fmtDate(iso){
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+}
+/* Handicap: blank = guest. "+2" is a plus handicap (adds 2 strokes) → stored as -2. */
+function parseHcp(v){
+  v = String(v ?? "").trim();
+  if (v === "" || v === "-" || v === "—") return null;
+  const plus = v.startsWith("+");
+  const n = parseFloat(v.replace("+", ""));
+  if (isNaN(n)) return null;
+  return plus ? -n : n;
+}
+function hcpLabel(h){ return h == null ? "—" : (h < 0 ? "+" + (-h) : String(h)); }
+function parseGross(v){ const n = parseInt(String(v ?? "").trim(), 10); return isNaN(n) ? null : n; }
+const isGuest = e => parseHcp(e.hcp) == null;
+const playerById = id => S.players.find(p => p.id === id);
+const roundById = id => S.rounds.find(r => r.id === id);
+const courseOf = r => S.courses.find(c => c.name === r.course) || { name: r.course, par3s: r.par3s || [] };
+
+/* ============ Scoring (Castle High rules) ============ */
+function computeResults(r){
+  const jp = Number(r.jackpotPerMember ?? S.settings.jackpotPerMember) || 0;
+  const cp = Number(r.ctpPerPlayer ?? S.settings.ctpPerPlayer) || 0;
+  const entries = r.entries;
+  const members = entries.filter(e => !isGuest(e));
+  const guests = entries.filter(e => isGuest(e));
+  const pot = members.length * jp;
+  const p1 = Math.floor(pot * 0.5);
+  const p2 = Math.ceil(pot * 0.3);
+  const p3 = Math.max(0, pot - p1 - p2);
+  const places = [p1, p2, p3];
+
+  const scored = members.filter(e => parseGross(e.gross) != null)
+    .map(e => ({ e, gross: parseGross(e.gross), hcp: parseHcp(e.hcp), net: parseGross(e.gross) - parseHcp(e.hcp) }))
+    .sort((a, b) => a.net - b.net || a.gross - b.gross || a.e.name.localeCompare(b.e.name));
+
+  let leftover = 0, i = 0;
+  const jackpotWon = {};
+  const board = [];
+  while (i < scored.length){
+    let j = i; while (j < scored.length && scored[j].net === scored[i].net) j++;
+    const k = j - i;
+    let pool = 0;
+    for (let p = i; p < j && p < 3; p++) pool += places[p];
+    const share = Math.floor(pool / k);
+    leftover += pool - share * k;
+    for (let x = i; x < j; x++){
+      const row = scored[x];
+      row.pos = (k > 1 ? "T" : "") + (i + 1);
+      row.place = i + 1;
+      row.won = share;
+      if (share > 0) jackpotWon[row.e.playerId] = (jackpotWon[row.e.playerId] || 0) + share;
+      board.push(row);
+    }
+    i = j;
+  }
+  // Places nobody finished in (fewer than 3 scored members) stay in the pot
+  for (let p = scored.length; p < 3; p++) leftover += places[p];
+
+  const guestRows = guests.filter(e => parseGross(e.gross) != null)
+    .map(e => ({ e, gross: parseGross(e.gross), hcp: null, net: null, pos: "guest", won: 0 }))
+    .sort((a, b) => a.gross - b.gross);
+  const noScore = entries.filter(e => parseGross(e.gross) == null);
+
+  // CTP
+  const course = courseOf(r);
+  const ctpPot = entries.length * cp;
+  const holes = course.par3s.map(h => ({ hole: h, playerId: (r.ctp || {})[h] || "" }));
+  const winnersHoles = holes.filter(h => h.playerId && entries.some(e => e.playerId === h.playerId));
+  const perHole = winnersHoles.length ? Math.floor(ctpPot / winnersHoles.length) : 0;
+  const ctpLeft = ctpPot - perHole * winnersHoles.length;
+  leftover += ctpLeft;
+  const ctpWon = {};
+  winnersHoles.forEach(h => { ctpWon[h.playerId] = (ctpWon[h.playerId] || 0) + perHole; });
+
+  const ids = new Set([...Object.keys(jackpotWon), ...Object.keys(ctpWon)]);
+  const payouts = [...ids].map(id => {
+    const e = entries.find(x => x.playerId === id);
+    return { id, name: e ? e.name : "?", jackpot: jackpotWon[id] || 0, ctp: ctpWon[id] || 0, total: (jackpotWon[id] || 0) + (ctpWon[id] || 0) };
+  }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  const totalPaid = payouts.reduce((s, p) => s + p.total, 0);
+
+  // Money tracking
+  const fee = Number(r.greenFee) || 0;
+  const gfHost = entries.filter(e => e.green === "host");
+  const gfCourse = entries.filter(e => e.green === "course");
+  const gfUnpaid = entries.filter(e => !e.green || e.green === "unpaid");
+  const buyInFor = e => (isGuest(e) ? 0 : jp) + cp;
+  const buyInDue = entries.reduce((s, e) => s + buyInFor(e), 0);
+  const buyInPaid = entries.filter(e => e.paidBuyIn).reduce((s, e) => s + buyInFor(e), 0);
+  const buyInUnpaid = entries.filter(e => !e.paidBuyIn);
+
+  return { jp, cp, members, guests, pot, places, board, guestRows, noScore, course, ctpPot, holes, winnersHoles, perHole, ctpLeft,
+           payouts, totalPaid, leftover, fee, gfHost, gfCourse, gfUnpaid, buyInFor, buyInDue, buyInPaid, buyInUnpaid };
+}
+
+function summaryText(r){
+  const R = computeResults(r);
+  const medals = ["🥇", "🥈", "🥉"];
+  const L = [];
+  L.push(`🏌️ Castle High Golf Club — ${r.course}, ${fmtDate(r.date)}`);
+  L.push(`${r.entries.length} players (${R.members.length} members, ${R.guests.length} guests)`);
+  L.push("");
+  L.push(`NET STROKE PLAY (${money(R.pot)} pot)`);
+  const top = R.board.filter(b => b.place <= 3);
+  if (!top.length) L.push("(no member scores yet)");
+  top.forEach(b => L.push(`${medals[b.place - 1]} ${b.e.name}${b.pos.startsWith("T") ? " (" + b.pos + ")" : ""} — net ${b.net} (${money(b.won)})`));
+  L.push("");
+  L.push(`CLOSEST TO THE PIN (${money(R.ctpPot)} pot, ${money(R.perHole)}/hole)`);
+  R.holes.forEach(h => {
+    const e = r.entries.find(x => x.playerId === h.playerId);
+    L.push(`#${h.hole} — ${e ? e.name : "no winner"}`);
+  });
+  L.push("");
+  L.push("PAYOUTS");
+  const w = Math.max(10, ...R.payouts.map(p => p.name.length)) + 2;
+  const c = (s, n) => String(s).padStart(n);
+  L.push("Player".padEnd(w) + c("Jackpot", 7) + c("CTP", 6) + c("Total", 7));
+  R.payouts.forEach(p => L.push(p.name.padEnd(w) + c(p.jackpot ? "$" + p.jackpot : "—", 7) + c(p.ctp ? "$" + p.ctp : "—", 6) + c("$" + p.total, 7)));
+  L.push("Total paid".padEnd(w + 13) + c("$" + R.totalPaid, 7));
+  L.push("");
+  L.push(`Leftover: ${money(R.leftover)} stays in pot`);
+  if (R.gfHost.length){
+    L.push("");
+    L.push(`Green fees paid to host${r.host ? " (" + r.host + ")" : ""}: ${R.gfHost.length}${R.fee ? " × " + money(R.fee) + " = " + money(R.fee * R.gfHost.length) : ""}`);
+  }
+  return L.join("\n");
+}
+
+/* ============ UI state ============ */
+let ui = { tab: "round", sub: "setup", viewRoundId: null, editPlayerId: null };
+
+function setHeader(){
+  const r = activeRound();
+  $("#hdrSub").textContent = ui.tab === "round" && r ? `${r.course} · ${fmtDate(r.date)}` : "Tournament scoring";
+}
+function activeRound(){ return roundById(ui.viewRoundId || S.currentRoundId); }
+
+function render(){
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === ui.tab));
+  const el = $("#app");
+  if (ui.tab === "round") el.innerHTML = renderRound();
+  else if (ui.tab === "history") el.innerHTML = renderHistory();
+  else if (ui.tab === "players") el.innerHTML = renderPlayers();
+  else el.innerHTML = renderSettings();
+  setHeader();
+}
+
+/* ---------- Round tab ---------- */
+function renderRound(){
+  const r = activeRound();
+  if (!r) return renderNewRound();
+  const subs = [["setup","Field"],["money","Payments"],["scores","Scores"],["ctp","CTP"],["results","Results"]];
+  let h = "";
+  if (ui.viewRoundId && ui.viewRoundId !== S.currentRoundId){
+    h += `<div class="card row"><div class="grow small">Viewing a saved round from history. Changes save automatically.</div><button class="btn sm" data-act="closeView">Done</button></div>`;
+  }
+  h += `<div class="subtabs"><div class="seg">${subs.map(([k, l]) => `<button class="${ui.sub === k ? "on" : ""}" data-act="sub" data-v="${k}">${l}</button>`).join("")}</div></div>`;
+  if (ui.sub === "setup") h += renderSetup(r);
+  else if (ui.sub === "money") h += renderMoney(r);
+  else if (ui.sub === "scores") h += renderScores(r);
+  else if (ui.sub === "ctp") h += renderCtp(r);
+  else h += renderResults(r);
+  return h;
+}
+
+function courseOptions(sel){
+  return S.courses.map(c => `<option ${c.name === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+}
+
+function renderNewRound(){
+  const last = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date))[0];
+  return `
+  <div class="card">
+    <h2>Start this week's round</h2>
+    <div class="grid2">
+      <div><label class="f">Date</label><input type="date" id="nrDate" value="${nextSaturday()}"></div>
+      <div><label class="f">Course</label><select id="nrCourse">${courseOptions(last ? last.course : "")}</select></div>
+      <div><label class="f">Host</label><input id="nrHost" placeholder="Who's hosting?" value="${esc(S.settings.defaultHost)}"></div>
+      <div><label class="f">Green fee per player ($)</label><input id="nrFee" inputmode="decimal" placeholder="e.g. 65" value="${esc(S.settings.defaultGreenFee)}"></div>
+    </div>
+    ${last ? `<label class="pick" style="margin-top:12px" id="nrCopyWrap"><input type="checkbox" id="nrCopy" style="width:auto;min-height:0" checked> <span>Start with last round's players (${last.entries.length})</span></label>` : ""}
+    <div style="margin-top:12px"><button class="btn primary block" data-act="startRound">Start round</button></div>
+  </div>
+  ${S.rounds.length ? "" : `<div class="card small muted">Tip: add your regulars on the <b>Players</b> tab first, or add them while you set up the round. Handicaps you enter are remembered for next week.</div>`}`;
+}
+
+function renderSetup(r){
+  const R = computeResults(r);
+  const inRound = new Set(r.entries.map(e => e.playerId));
+  const roster = S.players.filter(p => !p.archived).sort((a, b) => a.name.localeCompare(b.name));
+  return `
+  <div class="card">
+    <h2>Round details</h2>
+    <div class="grid2">
+      <div><label class="f">Date</label><input type="date" data-rf="date" value="${esc(r.date)}"></div>
+      <div><label class="f">Course</label><select data-rf="course">${courseOptions(r.course)}</select></div>
+      <div><label class="f">Host</label><input data-rf="host" value="${esc(r.host)}" placeholder="Who's hosting?"></div>
+      <div><label class="f">Green fee per player ($)</label><input data-rf="greenFee" inputmode="decimal" value="${esc(r.greenFee)}" placeholder="e.g. 65"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row"><h2 class="grow" style="margin:0">Who's playing</h2><span class="pill">${r.entries.length} selected</span></div>
+    <p class="small muted" style="margin:6px 0 10px">${R.members.length} members · ${R.guests.length} guests. Tap to add or remove. A player with no handicap is a guest.</p>
+    ${roster.length ? `<div class="pickgrid">${roster.map(p => `
+      <button class="pick ${inRound.has(p.id) ? "on" : ""}" data-act="togglePlayer" data-id="${p.id}">
+        <span class="box">${inRound.has(p.id) ? "✓" : ""}</span>
+        <span class="grow">${esc(p.name)}<br><span class="small muted">${p.hcp === "" || p.hcp == null ? "guest" : "HCP " + esc(p.hcp)}</span></span>
+      </button>`).join("")}</div>` : `<div class="empty">No players yet. Add one below.</div>`}
+    <h3>Add a new player</h3>
+    <div class="row">
+      <input class="grow" id="npName" placeholder="Name" style="flex:2">
+      <input id="npHcp" placeholder="HCP" inputmode="text" style="flex:1;max-width:110px">
+      <button class="btn primary" data-act="addPlayerToRound">Add</button>
+    </div>
+    <p class="small muted" style="margin:6px 0 0">Leave HCP blank for a guest. Use “+2” for a plus handicap.</p>
+  </div>
+  <div class="card row">
+    <button class="btn danger" data-act="deleteRound">Delete round</button>
+    <div class="grow"></div>
+    <button class="btn primary" data-act="sub" data-v="money">Next: Payments →</button>
+  </div>`;
+}
+
+function renderMoney(r){
+  const R = computeResults(r);
+  if (!r.entries.length) return `<div class="card empty">Pick players on the Field tab first.</div>`;
+  const sorted = [...r.entries].sort((a, b) => a.name.localeCompare(b.name));
+  return `
+  <div class="hostbox">
+    <div><b>Host owes course:</b> ${R.gfHost.length} green fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? ` = <b>${money(R.fee * R.gfHost.length)}</b>` : ""}</div>
+    <div class="small" style="margin-top:4px">${r.host ? esc(r.host) + " collected" : "Collected by host"}: ${R.gfHost.length ? R.gfHost.map(e => esc(e.name)).join(", ") : "nobody yet"}</div>
+  </div>
+  <div class="card">
+    <div class="stat">
+      <div><b>${money(R.buyInPaid)}</b><span>buy-ins collected of ${money(R.buyInDue)}</span></div>
+      <div><b>${R.gfCourse.length}</b><span>paid course directly</span></div>
+      <div><b>${R.gfHost.length}</b><span>paid host</span></div>
+      <div><b style="color:${R.gfUnpaid.length ? "var(--red)" : "inherit"}">${R.gfUnpaid.length}</b><span>green fee not paid</span></div>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">Buy-in: members ${money(R.jp + R.cp)} (${money(R.jp)} jackpot + ${money(R.cp)} CTP), guests ${money(R.cp)} (CTP only).</p>
+  </div>
+  ${sorted.map(e => `
+  <div class="pentry">
+    <div class="row" style="margin-bottom:8px">
+      <span class="name grow">${esc(e.name)}</span>
+      ${isGuest(e) ? `<span class="pill guest">guest</span>` : ""}
+    </div>
+    <label class="f">Buy-in (${money(R.buyInFor(e))})</label>
+    <div class="opt2" style="margin-bottom:10px">
+      <button class="${e.paidBuyIn ? "on yes" : ""}" data-act="buyin" data-id="${e.playerId}" data-v="1">Paid</button>
+      <button class="${!e.paidBuyIn ? "on no" : ""}" data-act="buyin" data-id="${e.playerId}" data-v="0">Not paid</button>
+    </div>
+    <label class="f">Green fee${R.fee ? " (" + money(R.fee) + ")" : ""}</label>
+    <div class="opt3">
+      <button class="${e.green === "course" ? "on course" : ""}" data-act="green" data-id="${e.playerId}" data-v="course">To course</button>
+      <button class="${e.green === "host" ? "on host" : ""}" data-act="green" data-id="${e.playerId}" data-v="host">To host</button>
+      <button class="${!e.green || e.green === "unpaid" ? "on unpaid" : ""}" data-act="green" data-id="${e.playerId}" data-v="unpaid">Not paid</button>
+    </div>
+  </div>`).join("")}
+  <div class="card row">
+    <button class="btn" data-act="allPaid">Mark all buy-ins paid</button>
+    <div class="grow"></div>
+    <button class="btn primary" data-act="sub" data-v="scores">Next: Scores →</button>
+  </div>`;
+}
+
+function renderScores(r){
+  if (!r.entries.length) return `<div class="card empty">Pick players on the Field tab first.</div>`;
+  const sorted = [...r.entries].sort((a, b) => a.name.localeCompare(b.name));
+  return `
+  <div class="card">
+    <h2>Final gross scores &amp; handicaps</h2>
+    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Blank HCP = guest.</p>
+    <table class="scoretbl">
+      <thead><tr><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th></tr></thead>
+      <tbody>
+      ${sorted.map(e => {
+        const g = parseGross(e.gross), hc = parseHcp(e.hcp);
+        return `<tr>
+          <td>${esc(e.name)} <span id="gtag-${e.playerId}">${hc == null ? `<span class="pill guest">guest</span>` : ""}</span></td>
+          <td class="num"><input inputmode="numeric" pattern="[0-9]*" data-ef="gross" data-id="${e.playerId}" value="${esc(e.gross)}" placeholder="—"></td>
+          <td class="num"><input inputmode="text" data-ef="hcp" data-id="${e.playerId}" value="${esc(e.hcp)}" placeholder="guest"></td>
+          <td class="num"><b id="net-${e.playerId}">${g != null && hc != null ? g - hc : "—"}</b></td>
+        </tr>`;
+      }).join("")}
+      </tbody>
+    </table>
+  </div>
+  <div class="card row"><div class="grow"></div><button class="btn primary" data-act="sub" data-v="ctp">Next: CTP →</button></div>`;
+}
+
+function renderCtp(r){
+  const R = computeResults(r);
+  if (!r.entries.length) return `<div class="card empty">Pick players on the Field tab first.</div>`;
+  const opts = sel => `<option value="">No winner</option>` + [...r.entries].sort((a, b) => a.name.localeCompare(b.name))
+    .map(e => `<option value="${e.playerId}" ${e.playerId === sel ? "selected" : ""}>${esc(e.name)}</option>`).join("");
+  return `
+  <div class="card">
+    <h2>Closest to the pin — ${esc(r.course)}</h2>
+    <p class="small muted" style="margin:0 0 10px">Pot ${money(R.ctpPot)} (${money(R.cp)} × ${r.entries.length} players, guests included). Split across holes that have a winner: currently <b>${money(R.perHole)}/hole</b>.</p>
+    ${R.holes.length ? R.holes.map(h => `
+      <div class="row" style="margin-bottom:10px">
+        <div style="width:64px;font-weight:700;font-size:18px">#${h.hole}</div>
+        <select class="grow" data-ctp="${h.hole}">${opts(h.playerId)}</select>
+      </div>`).join("") : `<div class="empty">No par 3s set for this course. Add them in Settings.</div>`}
+  </div>
+  <div class="card row"><div class="grow"></div><button class="btn primary" data-act="sub" data-v="results">See results →</button></div>`;
+}
+
+function renderResults(r){
+  const R = computeResults(r);
+  const medals = ["🥇", "🥈", "🥉"];
+  const warn = [];
+  if (R.noScore.length) warn.push(`No score yet: ${R.noScore.map(e => esc(e.name)).join(", ")}`);
+  if (R.buyInUnpaid.length) warn.push(`Buy-in not paid: ${R.buyInUnpaid.map(e => esc(e.name)).join(", ")}`);
+  if (R.gfUnpaid.length) warn.push(`Green fee not paid: ${R.gfUnpaid.map(e => esc(e.name)).join(", ")}`);
+  return `
+  ${warn.length ? `<div class="card" style="border-color:var(--amber);background:var(--amber-soft)">${warn.map(w => `<div class="small" style="color:var(--amber)">⚠️ ${w}</div>`).join("")}</div>` : ""}
+  <div class="card">
+    <h2>Leaderboard</h2>
+    <table>
+      <thead><tr><th>Pos</th><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th><th class="num">Won</th></tr></thead>
+      <tbody>
+        ${R.board.map(b => `<tr><td>${b.place <= 3 ? `<span class="medal">${medals[b.place - 1]}</span>` : ""} ${b.pos}</td><td>${esc(b.e.name)}</td><td class="num">${b.gross}</td><td class="num">${hcpLabel(b.hcp)}</td><td class="num"><b>${b.net}</b></td><td class="num">${b.won ? money(b.won) : ""}</td></tr>`).join("")}
+        ${R.guestRows.map(b => `<tr><td><span class="pill guest">guest</span></td><td>${esc(b.e.name)}</td><td class="num">${b.gross}</td><td class="num">—</td><td class="num">—</td><td></td></tr>`).join("")}
+        ${!R.board.length && !R.guestRows.length ? `<tr><td colspan="6" class="muted">Enter scores to see the leaderboard.</td></tr>` : ""}
+      </tbody>
+    </table>
+    <p class="small muted" style="margin:8px 0 0">Jackpot ${money(R.pot)} (${money(R.jp)} × ${R.members.length} members): 1st ${money(R.places[0])} · 2nd ${money(R.places[1])} · 3rd ${money(R.places[2])}</p>
+  </div>
+  <div class="card">
+    <h2>Payouts</h2>
+    <table>
+      <thead><tr><th>Player</th><th class="num">Jackpot</th><th class="num">CTP</th><th class="num">Total</th></tr></thead>
+      <tbody>
+        ${R.payouts.map(p => `<tr><td>${esc(p.name)}</td><td class="num">${p.jackpot ? money(p.jackpot) : "—"}</td><td class="num">${p.ctp ? money(p.ctp) : "—"}</td><td class="num"><b>${money(p.total)}</b></td></tr>`).join("")}
+        <tr><td><b>Total paid</b></td><td></td><td></td><td class="num"><b>${money(R.totalPaid)}</b></td></tr>
+      </tbody>
+    </table>
+    <p class="small" style="margin:8px 0 0">Leftover: <b>${money(R.leftover)}</b> stays in pot</p>
+  </div>
+  <div class="hostbox">
+    <div><b>Host owes course:</b> ${R.gfHost.length} green fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? ` = <b>${money(R.fee * R.gfHost.length)}</b>` : ""}</div>
+    <div class="small" style="margin-top:4px">${R.gfHost.length ? R.gfHost.map(e => esc(e.name)).join(", ") : "Nobody paid the host."}</div>
+  </div>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0">Share with the group</h2>
+      <button class="btn sm" data-act="copySummary">Copy</button>
+      ${navigator.share ? `<button class="btn sm" data-act="shareSummary">Share</button>` : ""}
+    </div>
+    <pre class="summary">${esc(summaryText(r))}</pre>
+  </div>
+  ${r.id === S.currentRoundId ? `
+  <div class="card">
+    <button class="btn primary block" data-act="finishRound">Finish &amp; save to history</button>
+    <p class="small muted" style="margin:8px 0 0">You can still open and edit it later from History.</p>
+  </div>` : `<div class="card"><button class="btn block" data-act="closeView">Back to history</button></div>`}`;
+}
+
+/* ---------- History tab ---------- */
+function renderHistory(){
+  const rounds = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date));
+  if (!rounds.length) return `<div class="card empty">No rounds yet. Start one on the Round tab.</div>`;
+  const year = new Date().getFullYear();
+  return `
+  <div class="card">
+    <h2>Past rounds</h2>
+    <ul class="list">
+    ${rounds.map(r => {
+      const R = computeResults(r);
+      const win = R.board.filter(b => b.place === 1).map(b => b.e.name).join(" & ");
+      return `<li>
+        <div class="grow">
+          <div><b>${fmtDate(r.date)}</b> ${r.id === S.currentRoundId ? `<span class="pill warn">in progress</span>` : ""}</div>
+          <div class="small muted">${esc(r.course)} · ${r.entries.length} players${win ? " · 🥇 " + esc(win) + " (net " + R.board[0].net + ")" : ""}</div>
+          ${R.gfHost.length ? `<div class="small" style="color:var(--amber)">Host ${esc(r.host || "")} owes course ${R.gfHost.length} fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? " (" + money(R.fee * R.gfHost.length) + ")" : ""}</div>` : ""}
+        </div>
+        <button class="btn sm" data-act="openRound" data-id="${r.id}">Open</button>
+      </li>`;
+    }).join("")}
+    </ul>
+  </div>
+  ${renderLeaderboardSeason(year)}`;
+}
+
+function seasonStats(year){
+  const st = {};
+  S.rounds.filter(r => !year || r.date.startsWith(String(year))).forEach(r => {
+    const R = computeResults(r);
+    r.entries.forEach(e => {
+      const s = st[e.playerId] = st[e.playerId] || { name: e.name, rounds: 0, wins: 0, top3: 0, won: 0, bestNet: null };
+      s.rounds++;
+    });
+    R.board.forEach(b => {
+      const s = st[b.e.playerId];
+      if (b.place === 1) s.wins++;
+      if (b.place <= 3) s.top3++;
+      if (s.bestNet == null || b.net < s.bestNet) s.bestNet = b.net;
+    });
+    R.payouts.forEach(p => { if (st[p.id]) st[p.id].won += p.total; });
+  });
+  return Object.values(st).sort((a, b) => b.won - a.won || b.wins - a.wins || a.name.localeCompare(b.name));
+}
+function renderLeaderboardSeason(year){
+  const st = seasonStats(year);
+  if (!st.length) return "";
+  return `
+  <div class="card">
+    <h2>${year} season</h2>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Player</th><th class="num">Rds</th><th class="num">Wins</th><th class="num">Top 3</th><th class="num">Best net</th><th class="num">Won</th></tr></thead>
+      <tbody>${st.map(s => `<tr><td>${esc(s.name)}</td><td class="num">${s.rounds}</td><td class="num">${s.wins}</td><td class="num">${s.top3}</td><td class="num">${s.bestNet ?? "—"}</td><td class="num">${money(s.won)}</td></tr>`).join("")}</tbody>
+    </table></div>
+  </div>`;
+}
+
+/* ---------- Players tab ---------- */
+function renderPlayers(){
+  const ps = [...S.players].sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || a.name.localeCompare(b.name));
+  return `
+  <div class="card">
+    <h2>Add player</h2>
+    <div class="row">
+      <input class="grow" id="apName" placeholder="Name" style="flex:2">
+      <input id="apHcp" placeholder="HCP" style="flex:1;max-width:110px">
+      <button class="btn primary" data-act="addPlayer">Add</button>
+    </div>
+    <p class="small muted" style="margin:6px 0 0">Leave HCP blank for a guest. The handicap here is pre-filled each week and updated whenever you change it in a round.</p>
+  </div>
+  <div class="card">
+    <h2>Roster (${ps.filter(p => !p.archived).length})</h2>
+    ${ps.length ? `<ul class="list">${ps.map(p => ui.editPlayerId === p.id ? `
+      <li style="flex-wrap:wrap">
+        <input id="epName" value="${esc(p.name)}" style="flex:2;min-width:140px">
+        <input id="epHcp" value="${esc(p.hcp)}" placeholder="HCP" style="flex:1;max-width:100px">
+        <button class="btn sm primary" data-act="savePlayer" data-id="${p.id}">Save</button>
+        <button class="btn sm" data-act="cancelEdit">Cancel</button>
+      </li>` : `
+      <li style="${p.archived ? "opacity:.5" : ""}">
+        <div class="grow"><b>${esc(p.name)}</b> <span class="small muted">${p.hcp === "" || p.hcp == null ? "guest" : "HCP " + esc(p.hcp)}</span>${p.archived ? ` <span class="pill">hidden</span>` : ""}</div>
+        <button class="btn sm" data-act="editPlayer" data-id="${p.id}">Edit</button>
+        <button class="btn sm" data-act="archivePlayer" data-id="${p.id}">${p.archived ? "Show" : "Hide"}</button>
+      </li>`).join("")}</ul>` : `<div class="empty">No players yet.</div>`}
+    <p class="small muted" style="margin:8px 0 0">Hidden players stay in history but don't show up when picking the field.</p>
+  </div>`;
+}
+
+/* ---------- Settings tab ---------- */
+function renderSettings(){
+  return `
+  <div class="card">
+    <h2>Buy-in</h2>
+    <div class="grid2">
+      <div><label class="f">Jackpot per member ($)</label><input inputmode="decimal" data-sf="jackpotPerMember" value="${esc(S.settings.jackpotPerMember)}"></div>
+      <div><label class="f">CTP per player ($)</label><input inputmode="decimal" data-sf="ctpPerPlayer" value="${esc(S.settings.ctpPerPlayer)}"></div>
+      <div><label class="f">Default green fee ($)</label><input inputmode="decimal" data-sf="defaultGreenFee" value="${esc(S.settings.defaultGreenFee)}"></div>
+      <div><label class="f">Default host</label><input data-sf="defaultHost" value="${esc(S.settings.defaultHost)}"></div>
+    </div>
+    <p class="small muted" style="margin:8px 0 0">Changes apply to new rounds. Rounds already started keep the amounts they began with.</p>
+  </div>
+  <div class="card">
+    <h2>Courses &amp; par 3s</h2>
+    <ul class="list">
+      ${S.courses.map((c, i) => `<li style="flex-wrap:wrap">
+        <input data-cf="name" data-i="${i}" value="${esc(c.name)}" style="flex:2;min-width:160px">
+        <input data-cf="par3s" data-i="${i}" value="${c.par3s.join(", ")}" style="flex:1;min-width:110px" placeholder="5, 8, 13, 17">
+        <button class="btn sm danger" data-act="delCourse" data-i="${i}">✕</button>
+      </li>`).join("")}
+    </ul>
+    <button class="btn" data-act="addCourse" style="margin-top:8px">Add course</button>
+  </div>
+  <div class="card">
+    <h2>Backup &amp; move data</h2>
+    <p class="small muted" style="margin:0 0 10px">History is saved on this device only. Export a backup now and then, and use Import to copy your data from iPhone to iPad (or the other way).</p>
+    <div class="row">
+      <button class="btn" data-act="export">Export backup</button>
+      <button class="btn" data-act="import">Import backup</button>
+    </div>
+  </div>
+  <div class="card small muted">Castle High Golf Club scoring · ${S.rounds.length} rounds · ${S.players.length} players saved</div>`;
+}
+
+/* ============ Actions ============ */
+function rememberHcp(e){
+  const p = playerById(e.playerId);
+  if (p){ p.hcp = String(e.hcp ?? ""); }
+}
+function startRound(){
+  const last = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date))[0];
+  const copy = $("#nrCopy") && $("#nrCopy").checked && last;
+  const r = {
+    id: uid(),
+    date: $("#nrDate").value || nextSaturday(),
+    course: $("#nrCourse").value,
+    host: $("#nrHost").value.trim(),
+    greenFee: $("#nrFee").value.trim(),
+    jackpotPerMember: Number(S.settings.jackpotPerMember) || 0,
+    ctpPerPlayer: Number(S.settings.ctpPerPlayer) || 0,
+    entries: [],
+    ctp: {},
+    createdAt: Date.now()
+  };
+  if (copy){
+    last.entries.forEach(le => {
+      const p = playerById(le.playerId);
+      if (p && !p.archived) r.entries.push(newEntry(p));
+    });
+  }
+  S.rounds.push(r);
+  S.currentRoundId = r.id;
+  ui.viewRoundId = null;
+  ui.sub = "setup";
+  save(); render();
+}
+function newEntry(p){ return { playerId: p.id, name: p.name, hcp: p.hcp ?? "", paidBuyIn: false, green: "unpaid", gross: "" }; }
+
+document.addEventListener("click", ev => {
+  const tabBtn = ev.target.closest("#tabs button");
+  if (tabBtn){ ui.tab = tabBtn.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  const b = ev.target.closest("[data-act]");
+  if (!b) return;
+  const act = b.dataset.act, id = b.dataset.id;
+  const r = activeRound();
+  switch (act){
+    case "sub": ui.sub = b.dataset.v; render(); window.scrollTo(0, 0); break;
+    case "startRound": startRound(); break;
+    case "togglePlayer": {
+      const i = r.entries.findIndex(e => e.playerId === id);
+      if (i >= 0){
+        const e = r.entries[i];
+        if ((e.gross || e.paidBuyIn || e.green !== "unpaid") && !confirm(`Remove ${e.name} from this round? Their payment and score info will be cleared.`)) return;
+        r.entries.splice(i, 1);
+        Object.keys(r.ctp).forEach(h => { if (r.ctp[h] === id) r.ctp[h] = ""; });
+      } else r.entries.push(newEntry(playerById(id)));
+      save(); render(); break;
+    }
+    case "addPlayerToRound": {
+      const name = $("#npName").value.trim(); if (!name) return toast("Enter a name");
+      let p = S.players.find(x => x.name.toLowerCase() === name.toLowerCase());
+      if (!p){ p = { id: uid(), name, hcp: $("#npHcp").value.trim() }; S.players.push(p); }
+      else { p.archived = false; if ($("#npHcp").value.trim()) p.hcp = $("#npHcp").value.trim(); }
+      if (!r.entries.some(e => e.playerId === p.id)) r.entries.push(newEntry(p));
+      save(); render(); setTimeout(() => $("#npName") && $("#npName").focus(), 0); break;
+    }
+    case "buyin": { const e = r.entries.find(x => x.playerId === id); e.paidBuyIn = b.dataset.v === "1"; save(); render(); break; }
+    case "green": { const e = r.entries.find(x => x.playerId === id); e.green = b.dataset.v; save(); render(); break; }
+    case "allPaid": r.entries.forEach(e => e.paidBuyIn = true); save(); render(); toast("All buy-ins marked paid"); break;
+    case "deleteRound":
+      if (!confirm(`Delete the ${fmtDate(r.date)} round at ${r.course}? This can't be undone.`)) return;
+      S.rounds = S.rounds.filter(x => x.id !== r.id);
+      if (S.currentRoundId === r.id) S.currentRoundId = null;
+      ui.viewRoundId = null; save(); render(); break;
+    case "finishRound":
+      r.finishedAt = Date.now(); S.currentRoundId = null; ui.viewRoundId = null; ui.tab = "history";
+      save(); render(); toast("Round saved to history"); break;
+    case "openRound": ui.viewRoundId = id; ui.tab = "round"; ui.sub = "results"; render(); window.scrollTo(0, 0); break;
+    case "closeView": ui.viewRoundId = null; ui.tab = "history"; render(); break;
+    case "copySummary": copyText(summaryText(r)); break;
+    case "shareSummary": navigator.share({ text: summaryText(r) }).catch(() => {}); break;
+    case "addPlayer": {
+      const name = $("#apName").value.trim(); if (!name) return toast("Enter a name");
+      if (S.players.some(x => x.name.toLowerCase() === name.toLowerCase())) return toast("That name is already on the roster");
+      S.players.push({ id: uid(), name, hcp: $("#apHcp").value.trim() }); save(); render(); break;
+    }
+    case "editPlayer": ui.editPlayerId = id; render(); break;
+    case "cancelEdit": ui.editPlayerId = null; render(); break;
+    case "savePlayer": {
+      const p = playerById(id); const name = $("#epName").value.trim(); if (!name) return;
+      p.name = name; p.hcp = $("#epHcp").value.trim();
+      // keep the in-progress round's name in sync
+      const cr = roundById(S.currentRoundId);
+      if (cr) cr.entries.forEach(e => { if (e.playerId === id) e.name = name; });
+      ui.editPlayerId = null; save(); render(); break;
+    }
+    case "archivePlayer": { const p = playerById(id); p.archived = !p.archived; save(); render(); break; }
+    case "addCourse": S.courses.push({ name: "New course", par3s: [] }); save(); render(); break;
+    case "delCourse": {
+      const c = S.courses[+b.dataset.i];
+      if (!confirm(`Remove ${c.name}? Past rounds keep their results.`)) return;
+      S.courses.splice(+b.dataset.i, 1); save(); render(); break;
+    }
+    case "export": exportData(); break;
+    case "import": $("#importFile").click(); break;
+  }
+});
+
+document.addEventListener("input", ev => {
+  const t = ev.target;
+  const r = activeRound();
+  if (t.dataset.ef){
+    const e = r.entries.find(x => x.playerId === t.dataset.id);
+    e[t.dataset.ef] = t.value.trim();
+    if (t.dataset.ef === "hcp") rememberHcp(e);
+    const g = parseGross(e.gross), hc = parseHcp(e.hcp);
+    $("#net-" + e.playerId).textContent = g != null && hc != null ? g - hc : "—";
+    $("#gtag-" + e.playerId).innerHTML = hc == null ? `<span class="pill guest">guest</span>` : "";
+    save();
+  } else if (t.dataset.rf){
+    if (t.dataset.rf === "course") return; // handled on change
+    r[t.dataset.rf] = t.value.trim(); save(); setHeader();
+  } else if (t.dataset.sf){
+    S.settings[t.dataset.sf] = t.value.trim(); save();
+  } else if (t.dataset.cf){
+    const c = S.courses[+t.dataset.i];
+    if (t.dataset.cf === "name"){
+      const old = c.name; c.name = t.value;
+      S.rounds.forEach(r => { if (r.course === old) r.course = c.name; });
+    } else c.par3s = t.value.split(/[^0-9]+/).map(Number).filter(n => n >= 1 && n <= 27);
+    save();
+  }
+});
+document.addEventListener("change", ev => {
+  const t = ev.target;
+  const r = activeRound();
+  if (t.dataset.rf === "course"){ r.course = t.value; r.ctp = {}; save(); render(); }
+  else if (t.dataset.ctp){ r.ctp = r.ctp || {}; r.ctp[t.dataset.ctp] = t.value; save(); render(); }
+  else if (t.id === "importFile") importData(t.files[0]);
+});
+
+function copyText(txt){
+  if (navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(txt).then(() => toast("Copied — paste it in the group chat"), () => fallbackCopy(txt));
+  } else fallbackCopy(txt);
+}
+function fallbackCopy(txt){
+  const ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, txt.length);
+  try { document.execCommand("copy"); toast("Copied"); } catch(e){ toast("Copy failed — select the text and copy"); }
+  ta.remove();
+}
+function exportData(){
+  const data = JSON.stringify(S, null, 2);
+  const name = `castle-high-golf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([data], name, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })){
+    navigator.share({ files: [file], title: "Castle High Golf backup" }).catch(() => {});
+  } else {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+}
+function importData(file){
+  if (!file) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const d = JSON.parse(fr.result);
+      if (!d || !Array.isArray(d.rounds) || !Array.isArray(d.players)) throw new Error("bad");
+      const choice = confirm(`Backup has ${d.rounds.length} rounds and ${d.players.length} players.\n\nOK = merge into this device's data\nCancel = don't import`);
+      if (!choice) return;
+      // Merge: players by id (or same name), rounds by id
+      d.players.forEach(p => {
+        const ex = S.players.find(x => x.id === p.id) || S.players.find(x => x.name.toLowerCase() === p.name.toLowerCase());
+        if (!ex) S.players.push(p);
+        else if (ex.id !== p.id){ d.rounds.forEach(r => r.entries.forEach(e => { if (e.playerId === p.id) e.playerId = ex.id; }));
+          d.rounds.forEach(r => Object.keys(r.ctp || {}).forEach(h => { if (r.ctp[h] === p.id) r.ctp[h] = ex.id; })); }
+      });
+      let added = 0, updated = 0;
+      d.rounds.forEach(r => {
+        const i = S.rounds.findIndex(x => x.id === r.id);
+        if (i < 0){ S.rounds.push(r); added++; } else { S.rounds[i] = r; updated++; }
+      });
+      if (Array.isArray(d.courses)) d.courses.forEach(c => { if (!S.courses.some(x => x.name === c.name)) S.courses.push(c); });
+      save(); render(); toast(`Imported: ${added} new, ${updated} updated rounds`);
+    } catch(e){ toast("That file isn't a Castle High backup"); }
+    $("#importFile").value = "";
+  };
+  fr.readAsText(file);
+}
+
+/* Offline support when served over http(s) */
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+render();
+</script>
+</body>
+</html>
