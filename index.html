@@ -65,7 +65,12 @@ nav.tabs button.on{color:var(--green);font-weight:600}
 .small{font-size:13px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .row > .grow{flex:1;min-width:0}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.grid2 > *{min-width:0}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+.sched li.past{opacity:.55}
+.sched li.next{background:var(--green-soft);border-radius:10px;padding-left:8px;padding-right:8px}
 @media (max-width:420px){ .grid2{grid-template-columns:1fr} }
 label.f{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 input,select,textarea{
@@ -149,26 +154,96 @@ a{color:var(--green-2)}
 /* ============ Storage ============ */
 const KEY = "castleHighGolf.v1";
 const DEFAULT_COURSES = [
-  { name: "Royal Kunia Country Club", par3s: [5, 8, 13, 17] },
-  { name: "Mililani Golf Club", par3s: [3, 7, 12, 15] },
-  { name: "360 Ewa Beach Country Club", par3s: [6, 8, 13, 16] },
-  { name: "Hawaii Kai Championship Course", par3s: [5, 8, 10, 17] },
-  { name: "Coral Creek Golf Course", par3s: [2, 6, 13, 15] }
+  { name: "Royal Kunia CC", par3s: [5, 8, 13, 17] },
+  { name: "Mililani GC", par3s: [3, 7, 12, 15] },
+  { name: "360 Ewa Beach CC", par3s: [6, 8, 13, 16] },
+  { name: "Hawaii Kai GC", par3s: [5, 8, 10, 17] },
+  { name: "Coral Creek GC", par3s: [2, 6, 13, 15] }
+];
+const OLD_COURSE_NAMES = {
+  "Royal Kunia Country Club": "Royal Kunia CC", "Mililani Golf Club": "Mililani GC",
+  "360 Ewa Beach Country Club": "360 Ewa Beach CC", "Hawaii Kai Championship Course": "Hawaii Kai GC",
+  "Coral Creek Golf Course": "Coral Creek GC"
+};
+/* ---- Data from "Castle High Golf - Scoring Sheet 2026" ---- */
+const SEED_VERSION = 1;
+const SEED_ROSTER = [
+  ["Aron Kubo","Member",1],["Bill Shigetani","Member",1],["Chris Craft","Member",1],["Don Kozomo","Member",1],
+  ["Ford Chinen","Member",1],["Francis Chun","Member",1],["Greg Ambrosius","Member",1],["Les Pereira","Member",1],
+  ["Matt Shigetani","Member",1],["Randy Shimotsu","Member",1],["Russel Moratin","Member",1],["Ryan Shigetani","Member",1],
+  ["Ward Kubo","Member",1],["Ted Tabadero","Member",1],["Gregory Kiemnec","Guest",1],
+  ["Francis Kubo","Member",0],["Ken Yonemura","Member",0],["Ronald Pereira","Member",0],["Stuart Peterson","Member",0],
+  ["Susan Shimotsu","Member",0],["Burt Furukawa","Member",0],["Earl Endo","Member",0],["Randy Endo","Member",0],
+  ["Chad Adams","Guest",0],["Kai T.","Guest",0],["Kalai K.","Guest",0],["Jace","Guest",0]
+];
+const SEED_SCHEDULE = [
+  ["2026-01-03","Royal Kunia CC","7:42 AM"],["2026-02-21","Mililani GC","7:36 AM"],["2026-03-07","360 Ewa Beach CC","6:56 AM"],
+  ["2026-04-04","Royal Kunia CC","6:53 AM"],["2026-05-02","Hawaii Kai GC","7:04 AM"],["2026-06-20","Coral Creek GC","7:40 AM"],
+  ["2026-07-04","Royal Kunia CC","7:14 AM"],["2026-08-15","360 Ewa Beach CC","7:20 AM"],["2026-09-19","Mililani GC","7:20 AM"],
+  ["2026-10-03","Royal Kunia CC","6:53 AM"],["2026-11-21","Coral Creek GC","7:24 AM"],["2026-12-05","Hawaii Kai GC","7:04 AM"]
+];
+/* Oct 3 results from the Season sheet (net scores only), and the Nov 21 check-in from the Event sheet */
+const SEED_ROUNDS = [
+  { date: "2026-10-03", course: "Royal Kunia CC", teeTime: "6:53 AM", host: "", greenFee: "", ctpCarryIn: 0, finished: true,
+    entries: [["Bill Shigetani",74],["Chris Craft",78],["Greg Ambrosius",78],["Les Pereira",73],["Matt Shigetani",75],["Ted Tabadero",81],["Gregory Kiemnec",104],["Kalai K.",85]],
+    ctp: { 8: "Kalai K.", 13: "Chris Craft", 17: "Les Pereira" } },
+  { date: "2026-11-21", course: "Coral Creek GC", teeTime: "7:24 AM", host: "Les Pereira", greenFee: "80", ctpCarryIn: 2, finished: false,
+    entries: [["Bill Shigetani"],["Chris Craft"],["Ford Chinen"],["Francis Chun"],["Greg Ambrosius"],["Les Pereira",null,"host"],["Matt Shigetani"],["Jace"]],
+    paid: true, ctp: {} }
 ];
 function freshState(){
   return {
     version: 1,
-    settings: { jackpotPerMember: 2, ctpPerPlayer: 4, defaultGreenFee: "", defaultHost: "" },
+    settings: { jackpotPerMember: 2, ctpPerPlayer: 4, defaultGreenFee: "80", defaultHost: "" },
+    schedule: [],
     courses: JSON.parse(JSON.stringify(DEFAULT_COURSES)),
     players: [],
     rounds: [],
     currentRoundId: null
   };
 }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || freshState(); } catch(e){ S = freshState(); }
 if (!S.courses || !S.courses.length) S.courses = JSON.parse(JSON.stringify(DEFAULT_COURSES));
 S.settings = Object.assign(freshState().settings, S.settings || {});
+if (!Array.isArray(S.schedule)) S.schedule = [];
+migrateAndSeed();
+function migrateAndSeed(){
+  // Rename courses to the names used on the 2026 sheet
+  S.courses.forEach(c => { if (OLD_COURSE_NAMES[c.name]) c.name = OLD_COURSE_NAMES[c.name]; });
+  S.courses = S.courses.filter((c, i) => S.courses.findIndex(x => x.name === c.name) === i);
+  S.rounds.forEach(r => { if (OLD_COURSE_NAMES[r.course]) r.course = OLD_COURSE_NAMES[r.course]; });
+  // Older rounds decided guests by a blank handicap; make it explicit
+  S.players.forEach(p => { if (!p.type) p.type = (p.hcp === "" || p.hcp == null) ? "Guest" : "Member"; });
+  S.rounds.forEach(r => r.entries.forEach(e => { if (e.guest == null) e.guest = parseHcp(e.hcp) == null; }));
+  if ((S.seedVersion || 0) >= SEED_VERSION) return;
+  const byName = n => S.players.find(p => p.name.toLowerCase() === n.toLowerCase());
+  SEED_ROSTER.forEach(([name, type, active]) => {
+    const ex = byName(name);
+    if (ex){ ex.type = type; }
+    else S.players.push({ id: uid(), name, type, hcp: "", archived: !active });
+  });
+  DEFAULT_COURSES.forEach(c => { if (!S.courses.some(x => x.name === c.name)) S.courses.push(JSON.parse(JSON.stringify(c))); });
+  SEED_SCHEDULE.forEach(([date, course, teeTime]) => { if (!S.schedule.some(x => x.date === date)) S.schedule.push({ date, course, teeTime }); });
+  SEED_ROUNDS.forEach(sr => {
+    if (S.rounds.some(r => r.date === sr.date)) return;
+    if (!sr.finished && S.currentRoundId) return;
+    const r = { id: uid(), date: sr.date, course: sr.course, teeTime: sr.teeTime, host: sr.host, greenFee: sr.greenFee,
+      jackpotPerMember: 2, ctpPerPlayer: 4, ctpCarryIn: sr.ctpCarryIn, entries: [], ctp: {}, createdAt: Date.now(), imported: true };
+    sr.entries.forEach(([name, net, green]) => {
+      const p = byName(name);
+      r.entries.push({ playerId: p.id, name: p.name, guest: p.type === "Guest", hcp: "", gross: "",
+        netOnly: net == null || p.type === "Guest" ? null : net, grossOnly: p.type === "Guest" && net != null ? net : null,
+        paidBuyIn: sr.finished || !!sr.paid, green: green || "course" });
+    });
+    Object.entries(sr.ctp).forEach(([h, n]) => { r.ctp[h] = byName(n).id; });
+    if (sr.finished) r.finishedAt = Date.now(); else S.currentRoundId = r.id;
+    S.rounds.push(r);
+  });
+  S.seedVersion = SEED_VERSION;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
+}
 function save(){
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch(e){ toast("Could not save — storage full or blocked"); }
@@ -178,7 +253,6 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 
 /* ============ Helpers ============ */
 const $ = s => document.querySelector(s);
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
 function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove("show"), 1800); }
@@ -202,7 +276,25 @@ function parseHcp(v){
 }
 function hcpLabel(h){ return h == null ? "—" : (h < 0 ? "+" + (-h) : String(h)); }
 function parseGross(v){ const n = parseInt(String(v ?? "").trim(), 10); return isNaN(n) ? null : n; }
-const isGuest = e => parseHcp(e.hcp) == null;
+const isGuest = e => e.guest != null ? !!e.guest : parseHcp(e.hcp) == null;
+const playerIsGuest = p => p.type ? p.type === "Guest" : (p.hcp === "" || p.hcp == null);
+/* gross for display/guests; net for members. Imported rounds may only have a net (or a guest's score). */
+function grossOf(e){ const g = parseGross(e.gross); return g != null ? g : (e.grossOnly ?? null); }
+function netOf(e){
+  const g = parseGross(e.gross), h = parseHcp(e.hcp);
+  if (g != null && h != null) return g - h;
+  return e.netOnly ?? null;
+}
+function scheduledFor(date){ return (S.schedule || []).find(x => x.date === date); }
+function nextScheduled(){
+  const today = new Date().toISOString().slice(0, 10);
+  const played = new Set(S.rounds.map(r => r.date));
+  return [...S.schedule].sort((a, b) => a.date.localeCompare(b.date)).find(x => x.date >= today && !played.has(x.date));
+}
+function prevCarry(date){
+  const prev = S.rounds.filter(r => r.date < date).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return prev ? computeResults(prev).ctpLeft : 0;
+}
 const playerById = id => S.players.find(p => p.id === id);
 const roundById = id => S.rounds.find(r => r.id === id);
 const courseOf = r => S.courses.find(c => c.name === r.course) || { name: r.course, par3s: r.par3s || [] };
@@ -220,9 +312,9 @@ function computeResults(r){
   const p3 = Math.max(0, pot - p1 - p2);
   const places = [p1, p2, p3];
 
-  const scored = members.filter(e => parseGross(e.gross) != null)
-    .map(e => ({ e, gross: parseGross(e.gross), hcp: parseHcp(e.hcp), net: parseGross(e.gross) - parseHcp(e.hcp) }))
-    .sort((a, b) => a.net - b.net || a.gross - b.gross || a.e.name.localeCompare(b.e.name));
+  const scored = members.filter(e => netOf(e) != null)
+    .map(e => ({ e, gross: grossOf(e), hcp: parseHcp(e.hcp), net: netOf(e) }))
+    .sort((a, b) => a.net - b.net || (a.gross ?? 0) - (b.gross ?? 0) || a.e.name.localeCompare(b.e.name));
 
   let leftover = 0, i = 0;
   const jackpotWon = {};
@@ -246,20 +338,23 @@ function computeResults(r){
   }
   // Places nobody finished in (fewer than 3 scored members) stay in the pot
   for (let p = scored.length; p < 3; p++) leftover += places[p];
+  const jackpotLeft = leftover;
 
-  const guestRows = guests.filter(e => parseGross(e.gross) != null)
-    .map(e => ({ e, gross: parseGross(e.gross), hcp: null, net: null, pos: "guest", won: 0 }))
+  const guestRows = guests.filter(e => grossOf(e) != null)
+    .map(e => ({ e, gross: grossOf(e), hcp: null, net: null, pos: "guest", won: 0 }))
     .sort((a, b) => a.gross - b.gross);
-  const noScore = entries.filter(e => parseGross(e.gross) == null);
+  const noScore = entries.filter(e => isGuest(e) ? grossOf(e) == null : netOf(e) == null && parseGross(e.gross) == null);
+  const needHcp = members.filter(e => parseGross(e.gross) != null && parseHcp(e.hcp) == null && e.netOnly == null);
 
   // CTP
   const course = courseOf(r);
-  const ctpPot = entries.length * cp;
+  const ctpCarryIn = Number(r.ctpCarryIn) || 0;
+  const ctpFieldPot = entries.length * cp;
+  const ctpPot = ctpFieldPot + ctpCarryIn;
   const holes = course.par3s.map(h => ({ hole: h, playerId: (r.ctp || {})[h] || "" }));
   const winnersHoles = holes.filter(h => h.playerId && entries.some(e => e.playerId === h.playerId));
   const perHole = winnersHoles.length ? Math.floor(ctpPot / winnersHoles.length) : 0;
   const ctpLeft = ctpPot - perHole * winnersHoles.length;
-  leftover += ctpLeft;
   const ctpWon = {};
   winnersHoles.forEach(h => { ctpWon[h.playerId] = (ctpWon[h.playerId] || 0) + perHole; });
 
@@ -280,7 +375,8 @@ function computeResults(r){
   const buyInPaid = entries.filter(e => e.paidBuyIn).reduce((s, e) => s + buyInFor(e), 0);
   const buyInUnpaid = entries.filter(e => !e.paidBuyIn);
 
-  return { jp, cp, members, guests, pot, places, board, guestRows, noScore, course, ctpPot, holes, winnersHoles, perHole, ctpLeft,
+  const hostCollected = buyInPaid + fee * gfHost.length;
+  return { jp, cp, members, guests, pot, places, board, guestRows, noScore, needHcp, course, ctpPot, ctpFieldPot, ctpCarryIn, holes, winnersHoles, perHole, ctpLeft, jackpotLeft, hostCollected,
            payouts, totalPaid, leftover, fee, gfHost, gfCourse, gfUnpaid, buyInFor, buyInDue, buyInPaid, buyInUnpaid };
 }
 
@@ -288,7 +384,7 @@ function summaryText(r){
   const R = computeResults(r);
   const medals = ["🥇", "🥈", "🥉"];
   const L = [];
-  L.push(`🏌️ Castle High Golf Club — ${r.course}, ${fmtDate(r.date)}`);
+  L.push(`🏌️ Castle High Golf Club — ${r.course}, ${fmtDate(r.date)}${r.teeTime ? " · " + r.teeTime : ""}`);
   L.push(`${r.entries.length} players (${R.members.length} members, ${R.guests.length} guests)`);
   L.push("");
   L.push(`NET STROKE PLAY (${money(R.pot)} pot)`);
@@ -296,7 +392,7 @@ function summaryText(r){
   if (!top.length) L.push("(no member scores yet)");
   top.forEach(b => L.push(`${medals[b.place - 1]} ${b.e.name}${b.pos.startsWith("T") ? " (" + b.pos + ")" : ""} — net ${b.net} (${money(b.won)})`));
   L.push("");
-  L.push(`CLOSEST TO THE PIN (${money(R.ctpPot)} pot, ${money(R.perHole)}/hole)`);
+  L.push(`CLOSEST TO THE PIN (${money(R.ctpPot)} pot${R.ctpCarryIn ? " incl. " + money(R.ctpCarryIn) + " carryover" : ""}, ${money(R.perHole)}/hole)`);
   R.holes.forEach(h => {
     const e = r.entries.find(x => x.playerId === h.playerId);
     L.push(`#${h.hole} — ${e ? e.name : "no winner"}`);
@@ -309,7 +405,8 @@ function summaryText(r){
   R.payouts.forEach(p => L.push(p.name.padEnd(w) + c(p.jackpot ? "$" + p.jackpot : "—", 7) + c(p.ctp ? "$" + p.ctp : "—", 6) + c("$" + p.total, 7)));
   L.push("Total paid".padEnd(w + 13) + c("$" + R.totalPaid, 7));
   L.push("");
-  L.push(`Leftover: ${money(R.leftover)} stays in pot`);
+  if (R.jackpotLeft) L.push(`Jackpot leftover: ${money(R.jackpotLeft)} stays in pot`);
+  L.push(`CTP carryover to next event: ${money(R.ctpLeft)}`);
   if (R.gfHost.length){
     L.push("");
     L.push(`Green fees paid to host${r.host ? " (" + r.host + ")" : ""}: ${R.gfHost.length}${R.fee ? " × " + money(R.fee) + " = " + money(R.fee * R.gfHost.length) : ""}`);
@@ -360,50 +457,70 @@ function courseOptions(sel){
 
 function renderNewRound(){
   const last = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date))[0];
+  const nx = nextScheduled();
+  const sched = [...S.schedule].sort((a, b) => a.date.localeCompare(b.date));
+  const played = new Set(S.rounds.map(r => r.date));
   return `
   <div class="card">
-    <h2>Start this week's round</h2>
+    <h2>Start a round</h2>
+    ${sched.length ? `<label class="f">Scheduled event</label>
+    <select id="nrSched" style="margin-bottom:10px"><option value="">Not on the schedule</option>${sched.map(x =>
+      `<option value="${x.date}" ${nx && nx.date === x.date ? "selected" : ""}>${fmtDate(x.date)} · ${esc(x.course)}${played.has(x.date) ? " (played)" : ""}</option>`).join("")}</select>` : ""}
     <div class="grid2">
-      <div><label class="f">Date</label><input type="date" id="nrDate" value="${nextSaturday()}"></div>
-      <div><label class="f">Course</label><select id="nrCourse">${courseOptions(last ? last.course : "")}</select></div>
+      <div><label class="f">Date</label><input type="date" id="nrDate" value="${nx ? nx.date : nextSaturday()}"></div>
+      <div><label class="f">Course</label><select id="nrCourse">${courseOptions(nx ? nx.course : (last ? last.course : ""))}</select></div>
+      <div><label class="f">Tee time</label><input id="nrTee" value="${esc(nx ? nx.teeTime : "")}" placeholder="7:04 AM"></div>
       <div><label class="f">Host</label><input id="nrHost" placeholder="Who's hosting?" value="${esc(S.settings.defaultHost)}"></div>
       <div><label class="f">Green fee per player ($)</label><input id="nrFee" inputmode="decimal" placeholder="e.g. 65" value="${esc(S.settings.defaultGreenFee)}"></div>
     </div>
-    ${last ? `<label class="pick" style="margin-top:12px" id="nrCopyWrap"><input type="checkbox" id="nrCopy" style="width:auto;min-height:0" checked> <span>Start with last round's players (${last.entries.length})</span></label>` : ""}
+    ${last ? `<label class="pick" style="margin-top:12px" id="nrCopyWrap"><input type="checkbox" id="nrCopy" style="width:auto;min-height:0"> <span>Start with last round's players (${last.entries.length})</span></label>` : ""}
     <div style="margin-top:12px"><button class="btn primary block" data-act="startRound">Start round</button></div>
   </div>
-  ${S.rounds.length ? "" : `<div class="card small muted">Tip: add your regulars on the <b>Players</b> tab first, or add them while you set up the round. Handicaps you enter are remembered for next week.</div>`}`;
+  ${sched.length ? `<div class="card"><h2>${sched[0].date.slice(0, 4)} schedule</h2><ul class="list sched">${sched.map(x => `
+    <li class="${played.has(x.date) ? "past" : ""} ${nx && nx.date === x.date ? "next" : ""}">
+      <div class="grow"><b>${fmtDate(x.date)}</b><div class="small muted">${esc(x.course)}${x.teeTime ? " · " + esc(x.teeTime) : ""}</div></div>
+      ${played.has(x.date) ? `<span class="pill ok">played</span>` : (nx && nx.date === x.date ? `<span class="pill warn">next</span>` : "")}
+    </li>`).join("")}</ul></div>` : ""}
+`;
 }
 
 function renderSetup(r){
   const R = computeResults(r);
   const inRound = new Set(r.entries.map(e => e.playerId));
-  const roster = S.players.filter(p => !p.archived).sort((a, b) => a.name.localeCompare(b.name));
+  const roster = S.players.filter(p => !p.archived || inRound.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const q = (ui.filter || "").toLowerCase();
+  const shown = roster;
+  const pickBtn = p => `
+      <button class="pick ${inRound.has(p.id) ? "on" : ""} ${q && !p.name.toLowerCase().includes(q) ? "hidden" : ""}" data-act="togglePlayer" data-id="${p.id}" data-name="${esc(p.name.toLowerCase())}">
+        <span class="box">${inRound.has(p.id) ? "✓" : ""}</span>
+        <span class="grow">${esc(p.name)}<br><span class="small muted">${playerIsGuest(p) ? "guest" : (p.hcp === "" || p.hcp == null ? "member · no HCP yet" : "member · HCP " + esc(p.hcp))}</span></span>
+      </button>`;
+  const mem = shown.filter(p => !playerIsGuest(p)), gst = shown.filter(p => playerIsGuest(p));
   return `
   <div class="card">
     <h2>Round details</h2>
     <div class="grid2">
       <div><label class="f">Date</label><input type="date" data-rf="date" value="${esc(r.date)}"></div>
       <div><label class="f">Course</label><select data-rf="course">${courseOptions(r.course)}</select></div>
+      <div><label class="f">Tee time</label><input data-rf="teeTime" value="${esc(r.teeTime || "")}" placeholder="7:04 AM"></div>
       <div><label class="f">Host</label><input data-rf="host" value="${esc(r.host)}" placeholder="Who's hosting?"></div>
       <div><label class="f">Green fee per player ($)</label><input data-rf="greenFee" inputmode="decimal" value="${esc(r.greenFee)}" placeholder="e.g. 65"></div>
     </div>
   </div>
   <div class="card">
     <div class="row"><h2 class="grow" style="margin:0">Who's playing</h2><span class="pill">${r.entries.length} selected</span></div>
-    <p class="small muted" style="margin:6px 0 10px">${R.members.length} members · ${R.guests.length} guests. Tap to add or remove. A player with no handicap is a guest.</p>
-    ${roster.length ? `<div class="pickgrid">${roster.map(p => `
-      <button class="pick ${inRound.has(p.id) ? "on" : ""}" data-act="togglePlayer" data-id="${p.id}">
-        <span class="box">${inRound.has(p.id) ? "✓" : ""}</span>
-        <span class="grow">${esc(p.name)}<br><span class="small muted">${p.hcp === "" || p.hcp == null ? "guest" : "HCP " + esc(p.hcp)}</span></span>
-      </button>`).join("")}</div>` : `<div class="empty">No players yet. Add one below.</div>`}
+    <p class="small muted" style="margin:6px 0 10px">${R.members.length} members · ${R.guests.length} guests. Tap each registered player to add or remove them.</p>
+    ${roster.length > 10 ? `<input id="pickFilter" placeholder="Search players" value="${esc(ui.filter || "")}" style="margin-bottom:10px">` : ""}
+    ${mem.length ? `<h3>Members</h3><div class="pickgrid">${mem.map(pickBtn).join("")}</div>` : ""}
+    ${gst.length ? `<h3>Guests</h3><div class="pickgrid">${gst.map(pickBtn).join("")}</div>` : ""}
+    ${!roster.length ? `<div class="empty">No players yet. Add one below.</div>` : ""}
     <h3>Add a new player</h3>
     <div class="row">
-      <input class="grow" id="npName" placeholder="Name" style="flex:2">
-      <input id="npHcp" placeholder="HCP" inputmode="text" style="flex:1;max-width:110px">
+      <input class="grow" id="npName" placeholder="Name" style="flex:2;min-width:140px">
+      <select id="npType" style="flex:1;max-width:120px"><option>Member</option><option>Guest</option></select>
       <button class="btn primary" data-act="addPlayerToRound">Add</button>
     </div>
-    <p class="small muted" style="margin:6px 0 0">Leave HCP blank for a guest. Use “+2” for a plus handicap.</p>
+    <p class="small muted" style="margin:6px 0 0">New players are saved to the roster for next time. Hidden players can be brought back on the Players tab.</p>
   </div>
   <div class="card row">
     <button class="btn danger" data-act="deleteRound">Delete round</button>
@@ -424,6 +541,7 @@ function renderMoney(r){
   <div class="card">
     <div class="stat">
       <div><b>${money(R.buyInPaid)}</b><span>buy-ins collected of ${money(R.buyInDue)}</span></div>
+      <div><b>${money(R.hostCollected)}</b><span>host is holding (buy-ins + green fees)</span></div>
       <div><b>${R.gfCourse.length}</b><span>paid course directly</span></div>
       <div><b>${R.gfHost.length}</b><span>paid host</span></div>
       <div><b style="color:${R.gfUnpaid.length ? "var(--red)" : "inherit"}">${R.gfUnpaid.length}</b><span>green fee not paid</span></div>
@@ -461,17 +579,17 @@ function renderScores(r){
   return `
   <div class="card">
     <h2>Final gross scores &amp; handicaps</h2>
-    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Blank HCP = guest.</p>
+    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Guests don't need a handicap. Use “+2” for a plus handicap.</p>
     <table class="scoretbl">
       <thead><tr><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th></tr></thead>
       <tbody>
       ${sorted.map(e => {
-        const g = parseGross(e.gross), hc = parseHcp(e.hcp);
+        const n = isGuest(e) ? null : netOf(e);
         return `<tr>
-          <td>${esc(e.name)} <span id="gtag-${e.playerId}">${hc == null ? `<span class="pill guest">guest</span>` : ""}</span></td>
-          <td class="num"><input inputmode="numeric" pattern="[0-9]*" data-ef="gross" data-id="${e.playerId}" value="${esc(e.gross)}" placeholder="—"></td>
-          <td class="num"><input inputmode="text" data-ef="hcp" data-id="${e.playerId}" value="${esc(e.hcp)}" placeholder="guest"></td>
-          <td class="num"><b id="net-${e.playerId}">${g != null && hc != null ? g - hc : "—"}</b></td>
+          <td>${esc(e.name)} ${isGuest(e) ? `<span class="pill guest">guest</span>` : ""}</td>
+          <td class="num"><input inputmode="numeric" pattern="[0-9]*" data-ef="gross" data-id="${e.playerId}" value="${esc(e.gross || (e.grossOnly ?? ""))}" placeholder="—"></td>
+          <td class="num">${isGuest(e) ? `<span class="muted">—</span>` : `<input inputmode="text" data-ef="hcp" data-id="${e.playerId}" value="${esc(e.hcp)}" placeholder="HCP">`}</td>
+          <td class="num"><b id="net-${e.playerId}">${n != null ? n : "—"}</b></td>
         </tr>`;
       }).join("")}
       </tbody>
@@ -488,7 +606,8 @@ function renderCtp(r){
   return `
   <div class="card">
     <h2>Closest to the pin — ${esc(r.course)}</h2>
-    <p class="small muted" style="margin:0 0 10px">Pot ${money(R.ctpPot)} (${money(R.cp)} × ${r.entries.length} players, guests included). Split across holes that have a winner: currently <b>${money(R.perHole)}/hole</b>.</p>
+    <p class="small muted" style="margin:0 0 10px">Pot ${money(R.ctpPot)}: ${money(R.cp)} × ${r.entries.length} players (guests included)${R.ctpCarryIn ? " + " + money(R.ctpCarryIn) + " carried over" : ""}. Split across holes that have a winner: currently <b>${money(R.perHole)}/hole</b>. Anything left carries over to the next event (now ${money(R.ctpLeft)}).</p>
+    <div class="row" style="margin-bottom:12px"><label class="f grow" style="margin:0">Carryover in from last event ($)</label><input data-rf="ctpCarryIn" inputmode="decimal" value="${esc(r.ctpCarryIn ?? 0)}" style="max-width:110px"></div>
     ${R.holes.length ? R.holes.map(h => `
       <div class="row" style="margin-bottom:10px">
         <div style="width:64px;font-weight:700;font-size:18px">#${h.hole}</div>
@@ -503,6 +622,8 @@ function renderResults(r){
   const medals = ["🥇", "🥈", "🥉"];
   const warn = [];
   if (R.noScore.length) warn.push(`No score yet: ${R.noScore.map(e => esc(e.name)).join(", ")}`);
+  if (R.needHcp.length) warn.push(`Needs a handicap to be ranked: ${R.needHcp.map(e => esc(e.name)).join(", ")}`);
+  if (r.imported && R.board.length && R.board.every(b => b.gross == null)) warn.push(`Imported from the 2026 sheet, which only had net scores.`);
   if (R.buyInUnpaid.length) warn.push(`Buy-in not paid: ${R.buyInUnpaid.map(e => esc(e.name)).join(", ")}`);
   if (R.gfUnpaid.length) warn.push(`Green fee not paid: ${R.gfUnpaid.map(e => esc(e.name)).join(", ")}`);
   return `
@@ -512,7 +633,7 @@ function renderResults(r){
     <table>
       <thead><tr><th>Pos</th><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th><th class="num">Won</th></tr></thead>
       <tbody>
-        ${R.board.map(b => `<tr><td>${b.place <= 3 ? `<span class="medal">${medals[b.place - 1]}</span>` : ""} ${b.pos}</td><td>${esc(b.e.name)}</td><td class="num">${b.gross}</td><td class="num">${hcpLabel(b.hcp)}</td><td class="num"><b>${b.net}</b></td><td class="num">${b.won ? money(b.won) : ""}</td></tr>`).join("")}
+        ${R.board.map(b => `<tr><td>${b.place <= 3 ? `<span class="medal">${medals[b.place - 1]}</span>` : ""} ${b.pos}</td><td>${esc(b.e.name)}</td><td class="num">${b.gross ?? "—"}</td><td class="num">${hcpLabel(b.hcp)}</td><td class="num"><b>${b.net}</b></td><td class="num">${b.won ? money(b.won) : ""}</td></tr>`).join("")}
         ${R.guestRows.map(b => `<tr><td><span class="pill guest">guest</span></td><td>${esc(b.e.name)}</td><td class="num">${b.gross}</td><td class="num">—</td><td class="num">—</td><td></td></tr>`).join("")}
         ${!R.board.length && !R.guestRows.length ? `<tr><td colspan="6" class="muted">Enter scores to see the leaderboard.</td></tr>` : ""}
       </tbody>
@@ -528,7 +649,7 @@ function renderResults(r){
         <tr><td><b>Total paid</b></td><td></td><td></td><td class="num"><b>${money(R.totalPaid)}</b></td></tr>
       </tbody>
     </table>
-    <p class="small" style="margin:8px 0 0">Leftover: <b>${money(R.leftover)}</b> stays in pot</p>
+    <p class="small" style="margin:8px 0 0">${R.jackpotLeft ? `Jackpot leftover: <b>${money(R.jackpotLeft)}</b> stays in pot · ` : ""}CTP carryover to next event: <b>${money(R.ctpLeft)}</b></p>
   </div>
   <div class="hostbox">
     <div><b>Host owes course:</b> ${R.gfHost.length} green fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? ` = <b>${money(R.fee * R.gfHost.length)}</b>` : ""}</div>
@@ -612,23 +733,25 @@ function renderPlayers(){
   <div class="card">
     <h2>Add player</h2>
     <div class="row">
-      <input class="grow" id="apName" placeholder="Name" style="flex:2">
-      <input id="apHcp" placeholder="HCP" style="flex:1;max-width:110px">
+      <input class="grow" id="apName" placeholder="Name" style="flex:2;min-width:140px">
+      <select id="apType" style="flex:1;max-width:120px"><option>Member</option><option>Guest</option></select>
+      <input id="apHcp" placeholder="HCP" style="flex:1;max-width:90px">
       <button class="btn primary" data-act="addPlayer">Add</button>
     </div>
-    <p class="small muted" style="margin:6px 0 0">Leave HCP blank for a guest. The handicap here is pre-filled each week and updated whenever you change it in a round.</p>
+    <p class="small muted" style="margin:6px 0 0">Members pay jackpot + CTP; guests pay CTP only and can't win the jackpot. A member's handicap is pre-filled each round and updated whenever you change it there.</p>
   </div>
   <div class="card">
     <h2>Roster (${ps.filter(p => !p.archived).length})</h2>
     ${ps.length ? `<ul class="list">${ps.map(p => ui.editPlayerId === p.id ? `
       <li style="flex-wrap:wrap">
         <input id="epName" value="${esc(p.name)}" style="flex:2;min-width:140px">
-        <input id="epHcp" value="${esc(p.hcp)}" placeholder="HCP" style="flex:1;max-width:100px">
+        <select id="epType" style="flex:1;max-width:120px"><option ${!playerIsGuest(p) ? "selected" : ""}>Member</option><option ${playerIsGuest(p) ? "selected" : ""}>Guest</option></select>
+        <input id="epHcp" value="${esc(p.hcp)}" placeholder="HCP" style="flex:1;max-width:90px">
         <button class="btn sm primary" data-act="savePlayer" data-id="${p.id}">Save</button>
         <button class="btn sm" data-act="cancelEdit">Cancel</button>
       </li>` : `
       <li style="${p.archived ? "opacity:.5" : ""}">
-        <div class="grow"><b>${esc(p.name)}</b> <span class="small muted">${p.hcp === "" || p.hcp == null ? "guest" : "HCP " + esc(p.hcp)}</span>${p.archived ? ` <span class="pill">hidden</span>` : ""}</div>
+        <div class="grow"><b>${esc(p.name)}</b> ${playerIsGuest(p) ? `<span class="pill guest">guest</span>` : `<span class="small muted">${p.hcp === "" || p.hcp == null ? "no HCP yet" : "HCP " + esc(p.hcp)}</span>`}${p.archived ? ` <span class="pill">hidden</span>` : ""}</div>
         <button class="btn sm" data-act="editPlayer" data-id="${p.id}">Edit</button>
         <button class="btn sm" data-act="archivePlayer" data-id="${p.id}">${p.archived ? "Show" : "Hide"}</button>
       </li>`).join("")}</ul>` : `<div class="empty">No players yet.</div>`}
@@ -661,6 +784,18 @@ function renderSettings(){
     <button class="btn" data-act="addCourse" style="margin-top:8px">Add course</button>
   </div>
   <div class="card">
+    <h2>Schedule</h2>
+    <ul class="list">
+      ${[...S.schedule].map((x, i) => ({ x, i })).sort((a, b) => a.x.date.localeCompare(b.x.date)).map(({ x, i }) => `<li style="flex-wrap:wrap">
+        <input type="date" data-schf="date" data-i="${i}" value="${esc(x.date)}" style="flex:1;min-width:140px">
+        <select data-schf="course" data-i="${i}" style="flex:2;min-width:150px">${courseOptions(x.course)}</select>
+        <input data-schf="teeTime" data-i="${i}" value="${esc(x.teeTime || "")}" placeholder="Tee time" style="flex:1;min-width:90px;max-width:120px">
+        <button class="btn sm danger" data-act="delSched" data-i="${i}">✕</button>
+      </li>`).join("")}
+    </ul>
+    <button class="btn" data-act="addSched" style="margin-top:8px">Add event</button>
+  </div>
+  <div class="card">
     <h2>Backup &amp; move data</h2>
     <p class="small muted" style="margin:0 0 10px">History is saved on this device only. Export a backup now and then, and use Import to copy your data from iPhone to iPad (or the other way).</p>
     <div class="row">
@@ -683,6 +818,7 @@ function startRound(){
     id: uid(),
     date: $("#nrDate").value || nextSaturday(),
     course: $("#nrCourse").value,
+    teeTime: $("#nrTee").value.trim(),
     host: $("#nrHost").value.trim(),
     greenFee: $("#nrFee").value.trim(),
     jackpotPerMember: Number(S.settings.jackpotPerMember) || 0,
@@ -691,6 +827,7 @@ function startRound(){
     ctp: {},
     createdAt: Date.now()
   };
+  r.ctpCarryIn = prevCarry(r.date);
   if (copy){
     last.entries.forEach(le => {
       const p = playerById(le.playerId);
@@ -703,7 +840,7 @@ function startRound(){
   ui.sub = "setup";
   save(); render();
 }
-function newEntry(p){ return { playerId: p.id, name: p.name, hcp: p.hcp ?? "", paidBuyIn: false, green: "unpaid", gross: "" }; }
+function newEntry(p){ return { playerId: p.id, name: p.name, guest: playerIsGuest(p), hcp: playerIsGuest(p) ? "" : (p.hcp ?? ""), paidBuyIn: false, green: "unpaid", gross: "" }; }
 
 document.addEventListener("click", ev => {
   const tabBtn = ev.target.closest("#tabs button");
@@ -728,8 +865,8 @@ document.addEventListener("click", ev => {
     case "addPlayerToRound": {
       const name = $("#npName").value.trim(); if (!name) return toast("Enter a name");
       let p = S.players.find(x => x.name.toLowerCase() === name.toLowerCase());
-      if (!p){ p = { id: uid(), name, hcp: $("#npHcp").value.trim() }; S.players.push(p); }
-      else { p.archived = false; if ($("#npHcp").value.trim()) p.hcp = $("#npHcp").value.trim(); }
+      if (!p){ p = { id: uid(), name, type: $("#npType").value, hcp: "" }; S.players.push(p); }
+      else p.archived = false;
       if (!r.entries.some(e => e.playerId === p.id)) r.entries.push(newEntry(p));
       save(); render(); setTimeout(() => $("#npName") && $("#npName").focus(), 0); break;
     }
@@ -751,16 +888,16 @@ document.addEventListener("click", ev => {
     case "addPlayer": {
       const name = $("#apName").value.trim(); if (!name) return toast("Enter a name");
       if (S.players.some(x => x.name.toLowerCase() === name.toLowerCase())) return toast("That name is already on the roster");
-      S.players.push({ id: uid(), name, hcp: $("#apHcp").value.trim() }); save(); render(); break;
+      S.players.push({ id: uid(), name, type: $("#apType").value, hcp: $("#apHcp").value.trim() }); save(); render(); break;
     }
     case "editPlayer": ui.editPlayerId = id; render(); break;
     case "cancelEdit": ui.editPlayerId = null; render(); break;
     case "savePlayer": {
       const p = playerById(id); const name = $("#epName").value.trim(); if (!name) return;
-      p.name = name; p.hcp = $("#epHcp").value.trim();
-      // keep the in-progress round's name in sync
+      p.name = name; p.hcp = $("#epHcp").value.trim(); p.type = $("#epType").value;
+      // keep the in-progress round in sync
       const cr = roundById(S.currentRoundId);
-      if (cr) cr.entries.forEach(e => { if (e.playerId === id) e.name = name; });
+      if (cr) cr.entries.forEach(e => { if (e.playerId === id){ e.name = name; e.guest = p.type === "Guest"; if (!e.guest && !e.hcp) e.hcp = p.hcp; } });
       ui.editPlayerId = null; save(); render(); break;
     }
     case "archivePlayer": { const p = playerById(id); p.archived = !p.archived; save(); render(); break; }
@@ -770,6 +907,8 @@ document.addEventListener("click", ev => {
       if (!confirm(`Remove ${c.name}? Past rounds keep their results.`)) return;
       S.courses.splice(+b.dataset.i, 1); save(); render(); break;
     }
+    case "addSched": S.schedule.push({ date: nextSaturday(), course: S.courses[0] ? S.courses[0].name : "", teeTime: "" }); save(); render(); break;
+    case "delSched": if (!confirm("Remove this event from the schedule?")) return; S.schedule.splice(+b.dataset.i, 1); save(); render(); break;
     case "export": exportData(); break;
     case "import": $("#importFile").click(); break;
   }
@@ -781,14 +920,19 @@ document.addEventListener("input", ev => {
   if (t.dataset.ef){
     const e = r.entries.find(x => x.playerId === t.dataset.id);
     e[t.dataset.ef] = t.value.trim();
-    if (t.dataset.ef === "hcp") rememberHcp(e);
-    const g = parseGross(e.gross), hc = parseHcp(e.hcp);
-    $("#net-" + e.playerId).textContent = g != null && hc != null ? g - hc : "—";
-    $("#gtag-" + e.playerId).innerHTML = hc == null ? `<span class="pill guest">guest</span>` : "";
+    if (t.dataset.ef === "gross"){ e.grossOnly = null; e.netOnly = null; }
+    if (t.dataset.ef === "hcp"){ rememberHcp(e); e.netOnly = null; }
+    const n = isGuest(e) ? null : netOf(e);
+    $("#net-" + e.playerId).textContent = n != null ? n : "—";
     save();
   } else if (t.dataset.rf){
     if (t.dataset.rf === "course") return; // handled on change
     r[t.dataset.rf] = t.value.trim(); save(); setHeader();
+  } else if (t.id === "pickFilter"){
+    ui.filter = t.value; const q = t.value.toLowerCase();
+    document.querySelectorAll("[data-act=togglePlayer]").forEach(el => el.classList.toggle("hidden", !!q && !el.dataset.name.includes(q)));
+  } else if (t.dataset.schf){
+    if (t.dataset.schf === "teeTime"){ S.schedule[+t.dataset.i].teeTime = t.value; save(); }
   } else if (t.dataset.sf){
     S.settings[t.dataset.sf] = t.value.trim(); save();
   } else if (t.dataset.cf){
@@ -804,6 +948,11 @@ document.addEventListener("change", ev => {
   const t = ev.target;
   const r = activeRound();
   if (t.dataset.rf === "course"){ r.course = t.value; r.ctp = {}; save(); render(); }
+  else if (t.dataset.rf === "ctpCarryIn"){ r.ctpCarryIn = Number(t.value) || 0; save(); render(); }
+  else if (t.dataset.schf && t.dataset.schf !== "teeTime"){ S.schedule[+t.dataset.i][t.dataset.schf] = t.value; save(); render(); }
+  else if (t.id === "nrSched" && t.value){
+    const x = scheduledFor(t.value); $("#nrDate").value = x.date; $("#nrCourse").value = x.course; $("#nrTee").value = x.teeTime || "";
+  }
   else if (t.dataset.ctp){ r.ctp = r.ctp || {}; r.ctp[t.dataset.ctp] = t.value; save(); render(); }
   else if (t.id === "importFile") importData(t.files[0]);
 });
@@ -851,6 +1000,7 @@ function importData(file){
         const i = S.rounds.findIndex(x => x.id === r.id);
         if (i < 0){ S.rounds.push(r); added++; } else { S.rounds[i] = r; updated++; }
       });
+      if (Array.isArray(d.schedule)) d.schedule.forEach(x => { if (!S.schedule.some(y => y.date === x.date)) S.schedule.push(x); });
       if (Array.isArray(d.courses)) d.courses.forEach(c => { if (!S.courses.some(x => x.name === c.name)) S.courses.push(c); });
       save(); render(); toast(`Imported: ${added} new, ${updated} updated rounds`);
     } catch(e){ toast("That file isn't a Castle High backup"); }

@@ -12,10 +12,14 @@ The app needs to be at a web address (https) so Safari can open it and save it t
 2. Tap the Share button, then **Add to Home Screen**.
 3. Open it from the new Castle High icon. It works offline on the course after the first load.
 
-## Rules built in (from the Castle High rules)
-- Blank handicap = guest. Guests pay only the $4 CTP, aren't in the jackpot and show on the leaderboard by gross.
+## Built in from the 2026 scoring sheet
+- Roster (members, guests, active/hidden), the 2026 schedule with tee times, and course par 3s.
+- The Oct 3 results (net scores only) and the Nov 21 check-in (field, buy-ins, Les as host).
+
+## Rules
+- Members and guests come from the roster. Guests pay only the $4 CTP, aren't in the jackpot and show on the leaderboard by gross.
 - Jackpot = $2 × members: 1st 50%, 2nd 30% rounded up, 3rd the rest. Ties share the places they occupy, rounded down; odd dollars stay in the pot.
-- CTP = $4 × all players, split across par 3s that have a winner, rounded down.
+- CTP = $4 × all players plus last event's carryover, split across par 3s that have a winner, rounded down. What's left carries over to the next event.
 - Net = gross − handicap. Enter "+2" for a plus handicap.
 - Amounts and course par 3s can be changed in Settings.
 
