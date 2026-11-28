@@ -126,6 +126,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 pre.summary{white-space:pre;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,Menlo,monospace;margin:0}
 .hostbox{border:2px solid var(--amber);background:var(--amber-soft);border-radius:12px;padding:12px;margin-bottom:12px}
 .hostbox b{color:var(--amber)}
+.hostbox.settled{border-color:var(--green-2);background:var(--green-soft)}
+.hostbox.settled b{color:var(--green)}
 .empty{text-align:center;padding:30px 10px;color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
@@ -434,9 +436,39 @@ function summaryText(r){
   L.push(`CTP carryover to next event: ${money(R.ctpLeft)}`);
   if (R.gfHost.length){
     L.push("");
-    L.push(`Green fees paid to host${r.host ? " (" + r.host + ")" : ""}: ${R.gfHost.length}${R.fee ? " × " + money(R.fee) + " = " + money(R.fee * R.gfHost.length) : ""}`);
+    L.push(`Green fees paid to host${r.host ? " (" + r.host + ")" : ""}: ${R.gfHost.length}${R.fee ? " × " + money(R.fee) + " = " + money(R.fee * R.gfHost.length) : ""}${r.hostPaidCourse ? " ✓ paid to course" : ""}`);
   }
   return L.join("\n");
+}
+
+/* ============ Round status ============ */
+function hostOwes(r, R){ return R.gfHost.length > 0 && !r.hostPaidCourse; }
+function openItems(r, R){
+  const items = [];
+  if (hostOwes(r, R)) items.push(`Host ${r.host ? r.host + " " : ""}hasn't paid the course for ${R.gfHost.length} green fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? " (" + money(R.fee * R.gfHost.length) + ")" : ""}`);
+  if (R.buyInUnpaid.length) items.push(`Buy-in not paid: ${R.buyInUnpaid.map(e => e.name).join(", ")}`);
+  if (R.gfUnpaid.length) items.push(`Green fee not paid: ${R.gfUnpaid.map(e => e.name).join(", ")}`);
+  if (R.noScore.length) items.push(`No score: ${R.noScore.map(e => e.name).join(", ")}`);
+  return items;
+}
+function statusOf(r){
+  if (r.id === S.currentRoundId) return { key: "live", label: "In progress", cls: "warn" };
+  if (r.completedAt) return { key: "done", label: "✓ Completed", cls: "ok" };
+  const items = openItems(r, computeResults(r));
+  return items.length ? { key: "attn", label: "Needs attention", cls: "warn", items } : { key: "done", label: "✓ Completed", cls: "ok" };
+}
+function hostBox(r, R){
+  if (!R.gfHost.length) return "";
+  const amt = R.fee ? money(R.fee * R.gfHost.length) : `${R.gfHost.length} green fee${R.gfHost.length === 1 ? "" : "s"}`;
+  if (r.hostPaidCourse) return `<div class="hostbox settled row">
+    <div class="grow"><b>✓ Host paid the course</b> ${amt}${r.hostPaidCourseOn ? ` on ${fmtDate(r.hostPaidCourseOn)}` : ""}
+      <div class="small" style="margin-top:4px">${R.gfHost.map(e => esc(e.name)).join(", ")}</div></div>
+    <button class="btn sm" data-act="hostPaid" data-v="0">Undo</button></div>`;
+  return `<div class="hostbox">
+    <div><b>Host owes course:</b> ${R.gfHost.length} green fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? ` = <b>${money(R.fee * R.gfHost.length)}</b>` : ""}</div>
+    <div class="small" style="margin-top:4px">${r.host ? esc(r.host) + " collected from" : "Collected from"}: ${R.gfHost.map(e => esc(e.name)).join(", ")}</div>
+    <button class="btn sm" data-act="hostPaid" data-v="1" style="margin-top:10px">✓ Host paid the course</button>
+  </div>`;
 }
 
 /* ============ UI state ============ */
@@ -560,10 +592,7 @@ function renderMoney(r){
   if (!r.entries.length) return `<div class="card empty">Pick players on the Field tab first.</div>`;
   const sorted = [...r.entries].sort((a, b) => a.name.localeCompare(b.name));
   return `
-  <div class="hostbox">
-    <div><b>Host owes course:</b> ${R.gfHost.length} green fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? ` = <b>${money(R.fee * R.gfHost.length)}</b>` : ""}</div>
-    <div class="small" style="margin-top:4px">${r.host ? esc(r.host) + " collected" : "Collected by host"}: ${R.gfHost.length ? R.gfHost.map(e => esc(e.name)).join(", ") : "nobody yet"}</div>
-  </div>
+  ${hostBox(r, R)}
   <div class="card">
     <div class="stat">
       <div><b>${money(R.buyInPaid)}</b><span>buy-ins collected of ${money(R.buyInDue)}</span></div>
@@ -678,10 +707,7 @@ function renderResults(r){
     </table>
     <p class="small" style="margin:8px 0 0">${R.jackpotLeft ? `Jackpot leftover: <b>${money(R.jackpotLeft)}</b> stays in pot · ` : ""}CTP carryover to next event: <b>${money(R.ctpLeft)}</b></p>
   </div>
-  <div class="hostbox">
-    <div><b>Host owes course:</b> ${R.gfHost.length} green fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? ` = <b>${money(R.fee * R.gfHost.length)}</b>` : ""}</div>
-    <div class="small" style="margin-top:4px">${R.gfHost.length ? R.gfHost.map(e => esc(e.name)).join(", ") : "Nobody paid the host."}</div>
-  </div>
+  ${hostBox(r, R)}
   <div class="card">
     <div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0">Share with the group</h2>
       <button class="btn sm" data-act="copySummary">Copy</button>
@@ -693,7 +719,20 @@ function renderResults(r){
   <div class="card">
     <button class="btn primary block" data-act="finishRound">Finish &amp; save to history</button>
     <p class="small muted" style="margin:8px 0 0">You can still open and edit it later from History.</p>
-  </div>` : `<div class="card"><button class="btn block" data-act="closeView">Back to history</button></div>`}`;
+  </div>` : renderStatusCard(r)}`;
+}
+function renderStatusCard(r){
+  const st = statusOf(r);
+  const items = openItems(r, computeResults(r));
+  return `<div class="card">
+    <div class="row"><h2 class="grow" style="margin:0">Round status</h2><span class="pill ${st.cls}">${st.label}</span></div>
+    ${items.length && !r.completedAt ? `<ul class="small" style="margin:8px 0;padding-left:18px">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${r.completedAt ? `<p class="small muted" style="margin:8px 0">Marked complete on ${new Date(r.completedAt).toLocaleDateString()}.</p>` : ""}
+    <div class="row" style="margin-top:8px">
+      ${r.completedAt ? `<button class="btn" data-act="completeRound" data-v="0">Reopen</button>` : `<button class="btn primary" data-act="completeRound" data-v="1">✓ Mark round complete</button>`}
+      <span class="grow"></span><button class="btn" data-act="closeView">Back to history</button>
+    </div>
+  </div>`;
 }
 
 /* ---------- Home tab ---------- */
@@ -728,7 +767,7 @@ function renderHome(){
       <div class="kicker">Round in progress</div>
       <h2>${esc(cur.course)}</h2>
       <div class="small">${fmtDate(cur.date)}${cur.teeTime ? " · " + esc(cur.teeTime) : ""}${cur.host ? " · Host " + esc(cur.host) : ""}</div>
-      <div class="facts"><span>👥 ${cur.entries.length} players</span><span>💵 ${paid}/${cur.entries.length} paid</span><span>✏️ ${scored}/${cur.entries.length} scored</span>${R.gfHost.length ? `<span>🏦 Host owes course ${R.fee ? money(R.fee * R.gfHost.length) : R.gfHost.length + " fees"}</span>` : ""}</div>
+      <div class="facts"><span>👥 ${cur.entries.length} players</span><span>💵 ${paid}/${cur.entries.length} paid</span><span>✏️ ${scored}/${cur.entries.length} scored</span>${hostOwes(cur, R) ? `<span>🏦 Host owes course ${R.fee ? money(R.fee * R.gfHost.length) : R.gfHost.length + " fees"}</span>` : ""}</div>
       <button class="btn block" data-act="resume" data-v="${nextStep[0]}">Resume: ${nextStep[1]} →</button>
     </div>`;
   }
@@ -749,6 +788,9 @@ function renderHome(){
       <button class="btn block" data-act="goTab" data-v="round">Start a round →</button></div>`;
   }
 
+  const attn = done.filter(r => statusOf(r).key === "attn").slice(0, 3);
+  if (attn.length) h += `<div class="card" style="border-color:var(--amber)"><h2 style="margin:0 0 4px">Needs attention</h2>
+    ${attn.map(r => `<button class="rowlink" data-act="openRound" data-id="${r.id}"><div class="grow"><b>${fmtDate(r.date)}</b> · ${esc(r.course)}<div class="small" style="color:var(--amber)">${esc(openItems(r, computeResults(r))[0])}</div></div><span class="chev">›</span></button>`).join("")}</div>`;
   h += `<div class="homegrid">`;
   // Last results
   const last = done[0];
@@ -804,9 +846,9 @@ function renderHistory(){
       const win = R.board.filter(b => b.place === 1).map(b => b.e.name).join(" & ");
       return `<li>
         <div class="grow">
-          <div><b>${fmtDate(r.date)}</b> ${r.id === S.currentRoundId ? `<span class="pill warn">in progress</span>` : ""}</div>
+          <div><b>${fmtDate(r.date)}</b> <span class="pill ${statusOf(r).cls}">${statusOf(r).label}</span></div>
           <div class="small muted">${esc(r.course)} · ${r.entries.length} players${win ? " · 🥇 " + esc(win) + " (net " + R.board[0].net + ")" : ""}</div>
-          ${R.gfHost.length ? `<div class="small" style="color:var(--amber)">Host ${esc(r.host || "")} owes course ${R.gfHost.length} fee${R.gfHost.length === 1 ? "" : "s"}${R.fee ? " (" + money(R.fee * R.gfHost.length) + ")" : ""}</div>` : ""}
+          ${statusOf(r).key === "attn" ? `<div class="small" style="color:var(--amber)">${esc(openItems(r, R)[0])}${openItems(r, R).length > 1 ? ` (+${openItems(r, R).length - 1} more)` : ""}</div>` : ""}
         </div>
         <button class="btn sm" data-act="openRound" data-id="${r.id}">Open</button>
       </li>`;
@@ -1013,9 +1055,23 @@ document.addEventListener("click", ev => {
       S.rounds = S.rounds.filter(x => x.id !== r.id);
       if (S.currentRoundId === r.id) S.currentRoundId = null;
       ui.viewRoundId = null; save(); render(); break;
-    case "finishRound":
+    case "finishRound": {
       r.finishedAt = Date.now(); S.currentRoundId = null; ui.viewRoundId = null; ui.tab = "home";
-      save(); render(); toast("Round saved to history"); break;
+      const left = openItems(r, computeResults(r));
+      if (!left.length) r.completedAt = Date.now();
+      save(); render(); toast(left.length ? "Saved. Open items are listed on Home." : "Round saved and complete"); break;
+    }
+    case "hostPaid":
+      r.hostPaidCourse = b.dataset.v === "1"; r.hostPaidCourseOn = r.hostPaidCourse ? new Date().toISOString().slice(0, 10) : null;
+      save(); render(); if (r.hostPaidCourse) toast("Marked: host paid the course"); break;
+    case "completeRound": {
+      if (b.dataset.v === "1"){
+        const left = openItems(r, computeResults(r));
+        if (left.length && !confirm("Mark complete anyway?\n\n" + left.join("\n"))) return;
+        r.completedAt = Date.now();
+      } else r.completedAt = null;
+      save(); render(); break;
+    }
     case "openRound": ui.viewRoundId = id; ui.tab = "round"; ui.sub = "results"; render(); window.scrollTo(0, 0); break;
     case "closeView": ui.viewRoundId = null; ui.tab = "history"; render(); break;
     case "copySummary": copyText(summaryText(r)); break;
@@ -1070,6 +1126,7 @@ document.addEventListener("input", ev => {
     return;
   }
   if (t.dataset.scanhcp != null){ scan.rows[+t.dataset.scanhcp].hcp = t.value.trim(); return; }
+  if (t.dataset.scanctp != null){ scan.rows[+t.dataset.scanctp].ctp = t.value; return; }
   if (t.dataset.ef){
     const e = r.entries.find(x => x.playerId === t.dataset.id);
     e[t.dataset.ef] = t.value.trim();
@@ -1224,9 +1281,10 @@ const SCAN_SCHEMA = {
         holes: { type: "array", items: { type: "integer" }, description: "18 hole scores in order 1-18; 0 when a hole is blank or unreadable" },
         unclear_holes: { type: "array", items: { type: "integer" }, description: "Hole numbers (1-18) whose score you are not sure about" },
         hcp_written: { type: "string", description: "Handicap written in the HCP column, or empty string if none" },
-        written_total: { type: "integer", description: "TOTAL written on the card, or 0 if none" }
+        written_total: { type: "integer", description: "TOTAL written on the card, or 0 if none" },
+        ctp_holes: { type: "array", items: { type: "integer" }, description: "Par 3 hole numbers this player is marked as the closest-to-the-pin winner on; empty if none" }
       },
-      required: ["name_on_card", "roster_match", "holes", "unclear_holes", "hcp_written", "written_total"],
+      required: ["name_on_card", "roster_match", "holes", "unclear_holes", "hcp_written", "written_total", "ctp_holes"],
       additionalProperties: false
     }},
     course_on_card: { type: "string" },
@@ -1247,6 +1305,7 @@ Read every player's hole-by-hole scores.
 - Scratched-out or overwritten numbers are common: use the final number. If you can't tell, put your best reading and list that hole in unclear_holes. Use 0 only for a blank hole.
 - Copy the handicap from the HCP column exactly as written, or empty if blank, a dash or crossed out.
 - written_total is what the player wrote as TOTAL (don't calculate it).
+- Closest-to-the-pin (CTP) winners: the par 3s at this course are holes ${courseOf(r).par3s.join(", ")}. The winner's score on that hole is circled and/or has "CTP" or a star (★ or *) written next to it. It may instead be written as "CTP #8" or "CTP 8" next to the player's name or in the margin. List those holes in that player's ctp_holes. Only one player can win each hole; if two players look marked for the same hole, mention it in notes. Don't treat putt ticks as a CTP mark.
 
 Players signed up this round: ${names.join(", ") || "(none yet)"}.
 Other club players: ${roster.filter(n => !names.includes(n)).join(", ")}.
@@ -1280,8 +1339,10 @@ async function runScan(files){
     scan.rows = out.players.map(pl => {
       const holes = Array.from({ length: 18 }, (_, i) => Number.isInteger(pl.holes[i]) ? pl.holes[i] : 0);
       const m = byName(pl.roster_match) || byName(pl.name_on_card);
+      const par3 = courseOf(r).par3s;
       return { name: pl.name_on_card, target: m ? (m.playerId || m.id) : "", holes, unclear: pl.unclear_holes || [],
-               hcp: pl.hcp_written || "", writtenTotal: pl.written_total || 0 };
+               hcp: pl.hcp_written || "", writtenTotal: pl.written_total || 0,
+               ctp: (pl.ctp_holes || []).filter(h => par3.includes(h)).join(", ") };
     });
     scan.notes = out.notes; scan.courseOnCard = out.course_on_card;
     const u = msg.usage || {};
@@ -1324,6 +1385,7 @@ function renderScanCard(r){
           <span class="grow"></span>
           <span>Course HCP on card</span><input data-scanhcp="${i}" value="${esc(row.hcp)}" style="width:70px;min-height:34px;padding:4px 6px">
         </div>
+        <div class="row small" style="margin-top:6px"><span>🎯 CTP won on hole(s)</span><input data-scanctp="${i}" value="${esc(row.ctp || "")}" placeholder="none" style="width:110px;min-height:34px;padding:4px 6px"><span class="muted">par 3s: ${courseOf(r).par3s.join(", ")}</span></div>
       </div>`;
     }).join("")}
     ${!scan.rows.length ? `<p>No players were found in the photos.</p>` : ""}
@@ -1336,6 +1398,15 @@ function applyScan(){
   const used = scan.rows.filter(x => x.target);
   const dup = used.map(x => x.target).filter((id, i, a) => a.indexOf(id) !== i);
   if (dup.length) return toast("Two scanned rows are set to the same player");
+  const par3 = courseOf(r).par3s;
+  const ctpClaims = {};
+  for (const row of used){
+    for (const h of String(row.ctp || "").split(/[^0-9]+/).map(Number).filter(Boolean)){
+      if (!par3.includes(h)) return toast(`Hole ${h} isn't a par 3 at ${r.course}`);
+      if (ctpClaims[h]) return toast(`Two players are marked as CTP on hole ${h}`);
+      ctpClaims[h] = row.target;
+    }
+  }
   const blank = used.filter(x => x.holes.some(h => !h));
   if (blank.length && !confirm(`${blank.map(x => x.name).join(", ")} ${blank.length === 1 ? "has" : "have"} blank holes. Use the scores anyway?`)) return;
   used.forEach(row => {
@@ -1346,7 +1417,11 @@ function applyScan(){
     // Course handicap: keep what's already entered (from Squabbit); fill from the card only when blank
     if (!isGuest(e) && !String(e.hcp || "").trim() && row.hcp){ e.hcp = row.hcp; rememberHcp(e); }
   });
-  scan = null; save(); render(); toast(`Scores filled in for ${used.length} player${used.length === 1 ? "" : "s"}`);
+  r.ctp = r.ctp || {};
+  Object.entries(ctpClaims).forEach(([h, id]) => { r.ctp[h] = id; });
+  const nCtp = Object.keys(ctpClaims).length;
+  scan = null; save(); render();
+  toast(`Scores filled in for ${used.length} player${used.length === 1 ? "" : "s"}${nCtp ? ` and ${nCtp} CTP winner${nCtp === 1 ? "" : "s"}. Check the CTP tab.` : ""}`);
 }
 
 /* Offline support when served over http(s) */

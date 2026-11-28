@@ -32,3 +32,9 @@ On the Scores tab, tap **📷 Scan** and take or choose photos of the cards. Cla
 Setup (once per device): create an API key at console.anthropic.com (add a few dollars of credit under Billing first), then paste it in **Settings → Scorecard scanning**. The key is stored only on that device, never in backups or this repository. Each scan costs roughly 5–10 cents. You can set a monthly spend limit in the Anthropic console.
 
 `vendor/anthropic-sdk-1.8.0.js` is the official Anthropic JavaScript SDK bundled for the browser.
+
+### Marking CTP winners on the card
+On each par 3, circle the winner's score and write **CTP** (or a ★) next to it. Writing "CTP #8" beside the winner's name also works. The scan fills in the CTP tab; check it before finishing.
+
+## Round status
+Each round shows **In progress**, **Needs attention** (host hasn't paid the course, unpaid buy-ins or green fees, missing scores) or **✓ Completed**. Tap **✓ Host paid the course** once the host settles up, and **Mark round complete** to close a round.
