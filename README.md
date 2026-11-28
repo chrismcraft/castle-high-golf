@@ -20,7 +20,7 @@ The app needs to be at a web address (https) so Safari can open it and save it t
 - Members and guests come from the roster. Guests pay only the $4 CTP, aren't in the jackpot and show on the leaderboard by gross.
 - Jackpot = $2 × members: 1st 50%, 2nd 30% rounded up, 3rd the rest. Ties share the places they occupy, rounded down; odd dollars stay in the pot.
 - CTP = $4 × all players plus last event's carryover, split across par 3s that have a winner, rounded down. What's left carries over to the next event.
-- Net = gross − handicap. Enter "+2" for a plus handicap.
+- Net = gross − course handicap (from Squabbit). Enter "+2" for a plus handicap.
 - Amounts and course par 3s can be changed in Settings.
 
 ## Data

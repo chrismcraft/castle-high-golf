@@ -493,7 +493,7 @@ function renderSetup(r){
   const pickBtn = p => `
       <button class="pick ${inRound.has(p.id) ? "on" : ""} ${q && !p.name.toLowerCase().includes(q) ? "hidden" : ""}" data-act="togglePlayer" data-id="${p.id}" data-name="${esc(p.name.toLowerCase())}">
         <span class="box">${inRound.has(p.id) ? "✓" : ""}</span>
-        <span class="grow">${esc(p.name)}<br><span class="small muted">${playerIsGuest(p) ? "guest" : (p.hcp === "" || p.hcp == null ? "member · no HCP yet" : "member · HCP " + esc(p.hcp))}</span></span>
+        <span class="grow">${esc(p.name)}<br><span class="small muted">${playerIsGuest(p) ? "guest" : (p.hcp === "" || p.hcp == null ? "member · no course HCP yet" : "member · course HCP " + esc(p.hcp))}</span></span>
       </button>`;
   const mem = shown.filter(p => !playerIsGuest(p)), gst = shown.filter(p => playerIsGuest(p));
   return `
@@ -578,17 +578,17 @@ function renderScores(r){
   const sorted = [...r.entries].sort((a, b) => a.name.localeCompare(b.name));
   return `
   <div class="card">
-    <h2>Final gross scores &amp; handicaps</h2>
-    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Guests don't need a handicap. Use “+2” for a plus handicap.</p>
+    <h2>Gross scores &amp; course handicaps</h2>
+    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Course HCP = the course handicap from Squabbit for this course and tees. Guests don't need one. Use “+2” for a plus handicap.</p>
     <table class="scoretbl">
-      <thead><tr><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th></tr></thead>
+      <thead><tr><th>Player</th><th class="num">Gross</th><th class="num">Course HCP</th><th class="num">Net</th></tr></thead>
       <tbody>
       ${sorted.map(e => {
         const n = isGuest(e) ? null : netOf(e);
         return `<tr>
           <td>${esc(e.name)} ${isGuest(e) ? `<span class="pill guest">guest</span>` : ""}</td>
           <td class="num"><input inputmode="numeric" pattern="[0-9]*" data-ef="gross" data-id="${e.playerId}" value="${esc(e.gross || (e.grossOnly ?? ""))}" placeholder="—"></td>
-          <td class="num">${isGuest(e) ? `<span class="muted">—</span>` : `<input inputmode="text" data-ef="hcp" data-id="${e.playerId}" value="${esc(e.hcp)}" placeholder="HCP">`}</td>
+          <td class="num">${isGuest(e) ? `<span class="muted">—</span>` : `<input inputmode="text" data-ef="hcp" data-id="${e.playerId}" value="${esc(e.hcp)}" placeholder="CH">`}</td>
           <td class="num"><b id="net-${e.playerId}">${n != null ? n : "—"}</b></td>
         </tr>`;
       }).join("")}
@@ -622,7 +622,7 @@ function renderResults(r){
   const medals = ["🥇", "🥈", "🥉"];
   const warn = [];
   if (R.noScore.length) warn.push(`No score yet: ${R.noScore.map(e => esc(e.name)).join(", ")}`);
-  if (R.needHcp.length) warn.push(`Needs a handicap to be ranked: ${R.needHcp.map(e => esc(e.name)).join(", ")}`);
+  if (R.needHcp.length) warn.push(`Needs a course handicap to be ranked: ${R.needHcp.map(e => esc(e.name)).join(", ")}`);
   if (r.imported && R.board.length && R.board.every(b => b.gross == null)) warn.push(`Imported from the 2026 sheet, which only had net scores.`);
   if (R.buyInUnpaid.length) warn.push(`Buy-in not paid: ${R.buyInUnpaid.map(e => esc(e.name)).join(", ")}`);
   if (R.gfUnpaid.length) warn.push(`Green fee not paid: ${R.gfUnpaid.map(e => esc(e.name)).join(", ")}`);
@@ -631,7 +631,7 @@ function renderResults(r){
   <div class="card">
     <h2>Leaderboard</h2>
     <table>
-      <thead><tr><th>Pos</th><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th><th class="num">Won</th></tr></thead>
+      <thead><tr><th>Pos</th><th>Player</th><th class="num">Gross</th><th class="num">CH</th><th class="num">Net</th><th class="num">Won</th></tr></thead>
       <tbody>
         ${R.board.map(b => `<tr><td>${b.place <= 3 ? `<span class="medal">${medals[b.place - 1]}</span>` : ""} ${b.pos}</td><td>${esc(b.e.name)}</td><td class="num">${b.gross ?? "—"}</td><td class="num">${hcpLabel(b.hcp)}</td><td class="num"><b>${b.net}</b></td><td class="num">${b.won ? money(b.won) : ""}</td></tr>`).join("")}
         ${R.guestRows.map(b => `<tr><td><span class="pill guest">guest</span></td><td>${esc(b.e.name)}</td><td class="num">${b.gross}</td><td class="num">—</td><td class="num">—</td><td></td></tr>`).join("")}
@@ -735,10 +735,10 @@ function renderPlayers(){
     <div class="row">
       <input class="grow" id="apName" placeholder="Name" style="flex:2;min-width:140px">
       <select id="apType" style="flex:1;max-width:120px"><option>Member</option><option>Guest</option></select>
-      <input id="apHcp" placeholder="HCP" style="flex:1;max-width:90px">
+      <input id="apHcp" placeholder="Course HCP" style="flex:1;max-width:90px">
       <button class="btn primary" data-act="addPlayer">Add</button>
     </div>
-    <p class="small muted" style="margin:6px 0 0">Members pay jackpot + CTP; guests pay CTP only and can't win the jackpot. A member's handicap is pre-filled each round and updated whenever you change it there.</p>
+    <p class="small muted" style="margin:6px 0 0">Members pay jackpot + CTP; guests pay CTP only and can't win the jackpot. Handicaps are course handicaps from Squabbit. A member's last course handicap is pre-filled each round; update it there if it changed (it differs by course).</p>
   </div>
   <div class="card">
     <h2>Roster (${ps.filter(p => !p.archived).length})</h2>
@@ -746,12 +746,12 @@ function renderPlayers(){
       <li style="flex-wrap:wrap">
         <input id="epName" value="${esc(p.name)}" style="flex:2;min-width:140px">
         <select id="epType" style="flex:1;max-width:120px"><option ${!playerIsGuest(p) ? "selected" : ""}>Member</option><option ${playerIsGuest(p) ? "selected" : ""}>Guest</option></select>
-        <input id="epHcp" value="${esc(p.hcp)}" placeholder="HCP" style="flex:1;max-width:90px">
+        <input id="epHcp" value="${esc(p.hcp)}" placeholder="Course HCP" style="flex:1;max-width:90px">
         <button class="btn sm primary" data-act="savePlayer" data-id="${p.id}">Save</button>
         <button class="btn sm" data-act="cancelEdit">Cancel</button>
       </li>` : `
       <li style="${p.archived ? "opacity:.5" : ""}">
-        <div class="grow"><b>${esc(p.name)}</b> ${playerIsGuest(p) ? `<span class="pill guest">guest</span>` : `<span class="small muted">${p.hcp === "" || p.hcp == null ? "no HCP yet" : "HCP " + esc(p.hcp)}</span>`}${p.archived ? ` <span class="pill">hidden</span>` : ""}</div>
+        <div class="grow"><b>${esc(p.name)}</b> ${playerIsGuest(p) ? `<span class="pill guest">guest</span>` : `<span class="small muted">${p.hcp === "" || p.hcp == null ? "no course HCP yet" : "course HCP " + esc(p.hcp)}</span>`}${p.archived ? ` <span class="pill">hidden</span>` : ""}</div>
         <button class="btn sm" data-act="editPlayer" data-id="${p.id}">Edit</button>
         <button class="btn sm" data-act="archivePlayer" data-id="${p.id}">${p.archived ? "Show" : "Hide"}</button>
       </li>`).join("")}</ul>` : `<div class="empty">No players yet.</div>`}
