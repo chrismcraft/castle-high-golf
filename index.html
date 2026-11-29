@@ -166,7 +166,7 @@ a{color:var(--green-2)}
 <body>
 <header class="top">
   <h1>Castle High Golf Club</h1>
-  <div class="sub" id="hdrSub">Tournament scoring</div>
+  <div class="sub"><span id="hdrSub">Tournament scoring</span> <span id="syncDot" class="hidden" style="float:right;font-size:12px;opacity:.9"></span></div>
 </header>
 <main id="app"></main>
 <nav class="tabs" id="tabs">
@@ -287,8 +287,10 @@ function migrateAndSeed(){
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
 }
 function save(){
+  try { stampChanges(); } catch(e){}
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch(e){ toast("Could not save — storage full or blocked"); }
+  if (typeof scheduleSync === "function") scheduleSync();
 }
 /* Ask iOS to keep our data (best effort) */
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
@@ -986,6 +988,19 @@ function renderSettings(){
     <button class="btn" data-act="addCourse" style="margin-top:8px">Add course</button>
   </div>
   <div class="card">
+    <h2>Sync with home server</h2>
+    <p class="small muted" style="margin:0 0 10px">Keeps one copy of everything on your Mac Mini so your iPhone and iPad share it and nothing is lost with a phone. The app still works offline and catches up when it can reach the Mini over Tailscale.</p>
+    <label class="f">Server address</label>
+    <input id="syncUrl" placeholder="https://mini.your-tailnet.ts.net/golf" value="${esc(syncCfg().url || "")}" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <label class="f" style="margin-top:8px">Sync password</label>
+    <input id="syncToken" type="password" placeholder="Same password as on the server" value="${esc(syncCfg().token || "")}" autocomplete="off">
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary" data-act="syncSave">${syncCfg().url ? "Save & sync now" : "Connect"}</button>
+      ${syncCfg().url ? `<button class="btn" data-act="syncNow">Sync now</button><button class="btn danger" data-act="syncOff">Turn off</button>` : ""}
+    </div>
+    <p class="small" id="syncStatus" style="margin:8px 0 0">${esc(syncStatusText())}</p>
+  </div>
+  <div class="card">
     <h2>Scorecard scanning</h2>
     <p class="small muted" style="margin:0 0 10px">Reading scorecard photos uses Claude with your own Anthropic API key. The key is saved only on this device. It isn't in backups or the app's code. Each round costs roughly 5 to 10 cents.</p>
     ${getApiKey() ? `
@@ -1094,6 +1109,7 @@ document.addEventListener("click", ev => {
     case "deleteRound":
       if (!confirm(`Delete the ${fmtDate(r.date)} round at ${r.course}? This can't be undone.`)) return;
       S.rounds = S.rounds.filter(x => x.id !== r.id);
+      tombstone("rounds", r.id);
       if (S.currentRoundId === r.id) S.currentRoundId = null;
       ui.viewRoundId = null; save(); render(); break;
     case "finishRound": {
@@ -1140,7 +1156,7 @@ document.addEventListener("click", ev => {
       S.courses.splice(+b.dataset.i, 1); save(); render(); break;
     }
     case "addSched": S.schedule.push({ date: curYear() === nextSaturday().slice(0, 4) ? nextSaturday() : curYear() + "-01-01", course: S.courses[0] ? S.courses[0].name : "", teeTime: "" }); save(); render(); break;
-    case "delSched": if (!confirm("Remove this event from the schedule?")) return; S.schedule.splice(+b.dataset.i, 1); save(); render(); break;
+    case "delSched": if (!confirm("Remove this event from the schedule?")) return; tombstone("schedule", S.schedule[+b.dataset.i].date); S.schedule.splice(+b.dataset.i, 1); save(); render(); break;
     case "saveKey": {
       const k = $("#apiKeyIn").value.trim();
       if (!k.startsWith("sk-ant-")) return toast("That doesn't look like an Anthropic key (sk-ant-…)");
@@ -1151,6 +1167,13 @@ document.addEventListener("click", ev => {
     case "scan": $("#scanFile").click(); break;
     case "scanApply": applyScan(); break;
     case "scanCancel": scan = null; render(); break;
+    case "syncSave": {
+      const url = $("#syncUrl").value.trim().replace(/\/+$/, ""), token = $("#syncToken").value;
+      if (url && !/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(url)) return toast("The address must start with https://");
+      setSyncCfg({ url, token, rev: 0, snap: {}, lastOk: 0, joined: false }); render(); syncNow(true); break;
+    }
+    case "syncNow": syncNow(true); break;
+    case "syncOff": if (!confirm("Stop syncing this device? Its data stays on the device.")) return; setSyncCfg({}); render(); break;
     case "export": exportData(); break;
     case "import": $("#importFile").click(); break;
   }
@@ -1465,6 +1488,161 @@ function applyScan(){
   toast(`Scores filled in for ${used.length} player${used.length === 1 ? "" : "s"}${nCtp ? ` and ${nCtp} CTP winner${nCtp === 1 ? "" : "s"}. Check the CTP tab.` : ""}`);
 }
 
+/* ============ Sync with home server ============ */
+const SYNC_KEY = "castleHighGolf.sync";  // per-device: server address, password, last revision
+function syncCfg(){ try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch(e){ return {}; } }
+function setSyncCfg(c){ try { localStorage.setItem(SYNC_KEY, JSON.stringify(c)); } catch(e){} }
+let syncState = { busy: false, error: "", timer: null, again: false };
+
+const strip = o => { const c = Object.assign({}, o); delete c._u; return JSON.stringify(c); };
+function metaOf(st){ return { settings: st.settings, courses: st.courses, currentRoundId: st.currentRoundId || null }; }
+function hashesOf(st){
+  const h = {};
+  st.rounds.forEach(r => h["r:" + r.id] = strip(r));
+  st.players.forEach(p => h["p:" + p.id] = strip(p));
+  (st.schedule || []).forEach(x => h["s:" + x.date] = strip(x));
+  h.meta = JSON.stringify(metaOf(st));
+  return h;
+}
+/* Give every record that changed since the last sync a fresh timestamp, so merges keep the newest edit. */
+function stampChanges(){
+  const cfg = syncCfg(); if (!cfg.url || !cfg.joined) return;
+  const snap = cfg.snap || {}, now = Date.now();
+  st_each(S, (key, rec) => { if (snap[key] !== strip(rec)) rec._u = now; });
+  if (snap.meta !== JSON.stringify(metaOf(S))) S._metaU = now;
+}
+function st_each(st, fn){
+  st.rounds.forEach(r => fn("r:" + r.id, r));
+  st.players.forEach(p => fn("p:" + p.id, p));
+  (st.schedule || []).forEach(x => fn("s:" + x.date, x));
+}
+function tombstone(kind, key){
+  S.deleted = S.deleted || { rounds: {}, schedule: {} };
+  S.deleted[kind] = S.deleted[kind] || {};
+  S.deleted[kind][key] = Date.now();
+}
+
+/* Merge two copies of the club data. Newest edit of each round / player / event wins; deletes win over older edits. */
+function mergeStates(local, remote, preferRemote){
+  const L = JSON.parse(JSON.stringify(local)), R = JSON.parse(JSON.stringify(remote));
+  // Same person created separately on two devices → use the server's id everywhere
+  const idMap = {};
+  L.players.forEach(lp => {
+    if (R.players.some(rp => rp.id === lp.id)) return;
+    const rp = R.players.find(x => x.name.trim().toLowerCase() === lp.name.trim().toLowerCase());
+    if (rp) idMap[lp.id] = rp.id;
+  });
+  // The rounds both devices imported from the 2026 sheet → treat as the same round
+  L.rounds.forEach(lr => {
+    if (!lr.imported || R.rounds.some(x => x.id === lr.id)) return;
+    const rr = R.rounds.find(x => x.imported && x.date === lr.date);
+    if (rr){ if (L.currentRoundId === lr.id) L.currentRoundId = rr.id; lr.id = rr.id; if (preferRemote || (rr._u || 0) >= (lr._u || 0)) lr._dropForRemote = true; }
+  });
+  if (Object.keys(idMap).length){
+    L.players = L.players.filter(p => !idMap[p.id]);
+    L.rounds.forEach(r => {
+      r.entries.forEach(e => { if (idMap[e.playerId]) e.playerId = idMap[e.playerId]; });
+      Object.keys(r.ctp || {}).forEach(h => { if (idMap[r.ctp[h]]) r.ctp[h] = idMap[r.ctp[h]]; });
+    });
+  }
+  const pick = (a, b) => !a ? b : !b ? a : preferRemote ? b : ((a._u || 0) > (b._u || 0) ? a : b);
+  const mergeBy = (la, ra, key) => {
+    const m = new Map();
+    ra.forEach(x => m.set(key(x), x));
+    la.forEach(x => { if (x._dropForRemote) return; m.set(key(x), pick(x, m.get(key(x)))); });
+    return [...m.values()];
+  };
+  const del = { rounds: {}, schedule: {} };
+  ["rounds", "schedule"].forEach(k => {
+    Object.entries((R.deleted || {})[k] || {}).forEach(([id, t]) => del[k][id] = Math.max(del[k][id] || 0, t));
+    Object.entries((L.deleted || {})[k] || {}).forEach(([id, t]) => del[k][id] = Math.max(del[k][id] || 0, t));
+  });
+  const out = !preferRemote && (L._metaU || 0) > (R._metaU || 0) ? L : R;
+  const M = JSON.parse(JSON.stringify(out));
+  M.players = mergeBy(L.players, R.players, p => p.id);
+  M.rounds = mergeBy(L.rounds, R.rounds, r => r.id).filter(r => !(del.rounds[r.id] >= (r._u || 0)));
+  M.schedule = mergeBy(L.schedule || [], R.schedule || [], x => x.date).filter(x => !(del.schedule[x.date] >= (x._u || 0)));
+  M.rounds.forEach(r => delete r._dropForRemote);
+  M.deleted = del;
+  M._metaU = Math.max(L._metaU || 0, R._metaU || 0);
+  M.seedVersion = Math.max(L.seedVersion || 0, R.seedVersion || 0);
+  if (M.currentRoundId && !M.rounds.some(r => r.id === M.currentRoundId)) M.currentRoundId = null;
+  return M;
+}
+
+async function api(cfg, method, body){
+  const res = await fetch(cfg.url + "/api/state", {
+    method, cache: "no-store",
+    headers: Object.assign({ "Authorization": "Bearer " + (cfg.token || "") }, body ? { "Content-Type": "application/json" } : {}),
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let data = null; try { data = await res.json(); } catch(e){}
+  return { status: res.status, data };
+}
+function scheduleSync(){
+  if (!syncCfg().url) return;
+  clearTimeout(syncState.timer);
+  syncState.timer = setTimeout(() => syncNow(false), 2500);
+}
+async function syncNow(manual){
+  const cfg = syncCfg(); if (!cfg.url) return;
+  if (syncState.busy){ syncState.again = true; return; }
+  syncState.busy = true; syncState.error = ""; showSync();
+  try {
+    for (let attempt = 0; attempt < 3; attempt++){
+      const got = await api(cfg, "GET");
+      if (got.status === 401) throw new Error("The sync password doesn't match the server.");
+      if (got.status !== 200 || !got.data) throw new Error("The server answered with an error (" + got.status + ").");
+      const remote = got.data.data, rev = got.data.rev || 0;
+      // First time this device joins: the server's copy wins any overlap; after that the newest edit wins.
+      stampChanges();
+      const merged = !remote ? JSON.parse(JSON.stringify(S)) : mergeStates(S, remote, !cfg.joined);
+      const changedServer = !remote || JSON.stringify(merged) !== JSON.stringify(remote);
+      let newRev = rev;
+      if (changedServer){
+        const put = await api(cfg, "PUT", { baseRev: rev, data: merged });
+        if (put.status === 409) continue;               // someone else saved first: fetch and merge again
+        if (put.status === 401) throw new Error("The sync password doesn't match the server.");
+        if (put.status !== 200) throw new Error("The server couldn't save (" + put.status + ").");
+        newRev = put.data.rev;
+      }
+      const before = JSON.stringify(S);
+      S = merged;
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
+      setSyncCfg(Object.assign(cfg, { rev: newRev, snap: hashesOf(S), lastOk: Date.now(), joined: true }));
+      if (before !== JSON.stringify(S) && !document.activeElement.matches("input,textarea,select")) render();
+      if (manual) toast("Synced with home server");
+      break;
+    }
+  } catch(e){
+    syncState.error = (e instanceof TypeError || !navigator.onLine) ? "Can't reach the home server right now. Changes are saved on this device and will sync later." : e.message;
+    if (manual) toast(syncState.error);
+  }
+  syncState.busy = false; showSync();
+  if (syncState.again){ syncState.again = false; scheduleSync(); }
+}
+function ago(t){
+  const s = Math.round((Date.now() - t) / 1000);
+  return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " hr ago" : new Date(t).toLocaleDateString();
+}
+function syncStatusText(){
+  const c = syncCfg();
+  if (!c.url) return "Not connected. Data is only on this device.";
+  if (syncState.busy) return "Syncing…";
+  if (syncState.error) return "⚠️ " + syncState.error;
+  return c.lastOk ? "✓ Synced " + ago(c.lastOk) : "Not synced yet.";
+}
+function showSync(){
+  const c = syncCfg(), dot = $("#syncDot"), st = $("#syncStatus");
+  if (st) st.textContent = syncStatusText();
+  if (!dot) return;
+  dot.classList.toggle("hidden", !c.url);
+  dot.textContent = syncState.busy ? "⟳ syncing" : syncState.error ? "⚠︎ offline" : "☁︎ synced";
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(false); });
+window.addEventListener("online", () => syncNow(false));
+setInterval(() => { if (document.visibilityState === "visible") syncNow(false); }, 60000);
+
 /* Hide the tab bar while typing (on-screen keyboard open) */
 (function(){
   const isField = el => el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" ||
@@ -1489,6 +1667,8 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 render();
+showSync();
+syncNow(false);
 </script>
 </body>
 </html>
