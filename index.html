@@ -133,6 +133,10 @@ pre.summary{white-space:pre;overflow-x:auto;background:var(--bg);border:1px soli
 .toast.show{opacity:1}
 .medal{font-size:18px}
 .hidden{display:none !important}
+/* While the on-screen keyboard is up, iOS lets fixed bars float over the page. Hide them then. */
+body.kb nav.tabs, body.kb .toast{display:none}
+body.kb{padding-bottom:16px}
+body.kb .subtabs{position:static}
 .hero{background:linear-gradient(135deg,var(--green),var(--green-2));color:#fff;border:0}
 @media (prefers-color-scheme: dark){ .hero{background:linear-gradient(135deg,#1d4a2c,#2a6b40)} }
 .hero .muted,.hero .small{color:rgba(255,255,255,.85)}
@@ -1460,6 +1464,25 @@ function applyScan(){
   scan = null; save(); render();
   toast(`Scores filled in for ${used.length} player${used.length === 1 ? "" : "s"}${nCtp ? ` and ${nCtp} CTP winner${nCtp === 1 ? "" : "s"}. Check the CTP tab.` : ""}`);
 }
+
+/* Hide the tab bar while typing (on-screen keyboard open) */
+(function(){
+  const isField = el => el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" ||
+    (el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file"].includes(el.type)));
+  let t;
+  const update = () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const vv = window.visualViewport;
+      const kbByViewport = vv && (window.innerHeight - vv.height) > 120;
+      const touch = matchMedia("(pointer: coarse)").matches;
+      document.body.classList.toggle("kb", !!(touch && (isField(document.activeElement) || kbByViewport)));
+    }, 50);
+  };
+  document.addEventListener("focusin", update);
+  document.addEventListener("focusout", update);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", update);
+})();
 
 /* Offline support when served over http(s) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
