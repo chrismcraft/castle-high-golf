@@ -1,0 +1,11 @@
+services:
+  castle-high-sync:
+    build: .
+    container_name: castle-high-sync
+    restart: unless-stopped
+    env_file: .env
+    # Only reachable from the Mac Mini itself; Tailscale Serve publishes it to your tailnet over HTTPS.
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./data:/data

@@ -38,3 +38,6 @@ On each par 3, circle the winner's score and write **CTP** (or a ★) next to it
 
 ## Round status
 Each round shows **In progress**, **Needs attention** (host hasn't paid the course, unpaid buy-ins or green fees, missing scores) or **✓ Completed**. Tap **✓ Host paid the course** once the host settles up, and **Mark round complete** to close a round.
+
+## Home server sync (optional)
+`server/` holds a small Python/Docker service for your Mac Mini that keeps one shared copy of the data for all your devices, with automatic backups. See `server/README.md` for setup.
