@@ -161,6 +161,13 @@ body.kb .subtabs{position:static}
 .spinner{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--green-2);border-radius:50%;animation:spin 0.8s linear infinite;vertical-align:middle;margin-right:8px}
 @keyframes spin{to{transform:rotate(360deg)}}
 a{color:var(--green-2)}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--green-2);text-decoration:underline;text-align:left}
+.potcard{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:var(--radius);padding:12px 14px}
+ .potrow{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.potrow:first-of-type{border-top:0}
+.potrow > .grow{flex:1;min-width:0}
+.potrow .pos{color:var(--green);font-weight:700}.potrow .neg{color:var(--red);font-weight:700}
+.potbal{font-size:24px;font-weight:800;color:var(--green)}
 </style>
 </head>
 <body>
@@ -184,6 +191,7 @@ a{color:var(--green-2)}
 "use strict";
 /* ============ Storage ============ */
 const KEY = "castleHighGolf.v1";
+const POT_DEFAULT = { amount: 154, date: "2026-11-30", players: ["Chris Craft", "Bill Shigetani"], u: 0 };
 const DEFAULT_COURSES = [
   { name: "Royal Kunia CC", par3s: [5, 8, 13, 17] },
   { name: "Mililani GC", par3s: [3, 7, 12, 15] },
@@ -246,6 +254,7 @@ if (!S.courses || !S.courses.length) S.courses = JSON.parse(JSON.stringify(DEFAU
 S.settings = Object.assign(freshState().settings, S.settings || {});
 if (!Array.isArray(S.schedule)) S.schedule = [];
 migrateAndSeed();
+ensureHousePot(S);
 function migrateAndSeed(){
   // Rename courses to the names used on the 2026 sheet
   S.courses.forEach(c => { if (OLD_COURSE_NAMES[c.name]) c.name = OLD_COURSE_NAMES[c.name]; });
@@ -424,6 +433,67 @@ function computeResults(r){
            payouts, totalPaid, leftover, fee, gfHost, gfCourse, gfUnpaid, buyInFor, buyInDue, buyInPaid, buyInUnpaid };
 }
 
+/* ============ House pot ============ */
+/* The host's cash box: used for making change. Leftovers (carryover) from each event go in, and so do
+   winnings paid to the players listed in cfg.players. The carryover an event uses comes back out.
+   Event amounts are worked out from the round itself (never stored), so editing a round keeps the pot right.
+   Only events dated on/after cfg.date count automatically (the opening balance already covers older ones);
+   a round can be switched on/off by hand with r.housePot = true/false. */
+function ensureHousePot(st){
+  if (!st.housePot || typeof st.housePot !== "object") st.housePot = {};
+  const hp = st.housePot;
+  if (!hp.cfg) hp.cfg = JSON.parse(JSON.stringify(POT_DEFAULT));
+  if (!Array.isArray(hp.cfg.players)) hp.cfg.players = POT_DEFAULT.players.slice();
+  if (!Array.isArray(hp.entries)) hp.entries = [];
+  if (!hp.deleted || typeof hp.deleted !== "object") hp.deleted = {};
+  return hp;
+}
+function mergePot(a, b){
+  const A = a ? JSON.parse(JSON.stringify(a)) : null, B = b ? JSON.parse(JSON.stringify(b)) : null;
+  if (!A) return B; if (!B) return A;
+  ensureHousePot({ housePot: A }); ensureHousePot({ housePot: B });
+  const deleted = Object.assign({}, A.deleted, B.deleted);
+  const m = new Map();
+  [...A.entries, ...B.entries].forEach(x => { if (x && x.id && !deleted[x.id]) m.set(x.id, x); });
+  const cfg = (B.cfg.u || 0) > (A.cfg.u || 0) ? B.cfg : A.cfg;
+  return { cfg, entries: [...m.values()], deleted };
+}
+function potCounts(r){
+  const hp = S.housePot;
+  if (r.id === S.currentRoundId) return false;
+  if (r.housePot === true) return true;
+  if (r.housePot === false) return false;
+  return r.date >= hp.cfg.date;
+}
+function potForRound(r, R){
+  R = R || computeResults(r);
+  const names = S.housePot.cfg.players.map(n => n.trim().toLowerCase()).filter(Boolean);
+  const items = [];
+  const carry = (R.jackpotLeft || 0) + (R.ctpLeft || 0);
+  if (carry) items.push({ label: "Carryover / leftover", amount: carry });
+  R.payouts.forEach(p => {
+    const pl = playerById(p.id);
+    const nm = (pl ? pl.name : p.name).trim().toLowerCase();
+    if (p.total && names.includes(nm)) items.push({ label: `${pl ? pl.name : p.name} winnings`, amount: p.total, playerId: p.id });
+  });
+  if (R.ctpCarryIn) items.push({ label: "Last event's carryover, used for CTP", amount: -R.ctpCarryIn });
+  return { items, total: items.reduce((s, x) => s + x.amount, 0) };
+}
+const potKeeps = id => { const pl = playerById(id); return !!pl && S.housePot.cfg.players.some(n => n.trim().toLowerCase() === pl.name.trim().toLowerCase()); };
+function potLedger(){
+  const hp = S.housePot, rows = [];
+  rows.push({ kind: "open", date: hp.cfg.date, at: 0, amount: Number(hp.cfg.amount) || 0, label: "Starting balance" });
+  S.rounds.filter(potCounts).forEach(r => {
+    const P = potForRound(r);
+    rows.push({ kind: "round", id: r.id, date: r.date, at: 1, amount: P.total, label: `${r.course}`, items: P.items });
+  });
+  hp.entries.forEach(x => rows.push({ kind: "manual", id: x.id, date: x.date, at: x.at || 2, amount: Number(x.amount) || 0, label: x.note || (x.amount < 0 ? "Taken out" : "Put in") }));
+  rows.sort((a, b) => a.date.localeCompare(b.date) || (a.at - b.at));
+  let bal = 0; rows.forEach(x => { bal += x.amount; x.balance = bal; });
+  return { rows, balance: bal };
+}
+const signed = n => (n < 0 ? "−" : "+") + money(Math.abs(n));
+
 function summaryText(r){
   const R = computeResults(r);
   const medals = ["🥇", "🥈", "🥉"];
@@ -493,7 +563,7 @@ let ui = { tab: "home", sub: "setup", viewRoundId: null, editPlayerId: null };
 
 function setHeader(){
   const r = activeRound();
-  $("#hdrSub").textContent = ui.tab === "round" && r ? `${r.course} · ${fmtDate(r.date)}` : ui.tab === "home" ? new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "Tournament scoring";
+  $("#hdrSub").textContent = ui.tab === "round" && r ? `${r.course} · ${fmtDate(r.date)}` : ui.tab === "pot" ? "House pot" : ui.tab === "home" ? new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "Tournament scoring";
 }
 function activeRound(){ return roundById(ui.viewRoundId || S.currentRoundId); }
 
@@ -504,6 +574,7 @@ function render(){
   else if (ui.tab === "round") el.innerHTML = renderRound();
   else if (ui.tab === "history") el.innerHTML = renderHistory();
   else if (ui.tab === "players") el.innerHTML = renderPlayers();
+  else if (ui.tab === "pot") el.innerHTML = renderPot();
   else el.innerHTML = renderSettings();
   setHeader();
 }
@@ -719,13 +790,14 @@ function renderResults(r){
     <table>
       <thead><tr><th>Player</th><th class="num">Jackpot</th><th class="num">CTP</th><th class="num">Total</th></tr></thead>
       <tbody>
-        ${R.payouts.map(p => `<tr><td>${esc(p.name)}</td><td class="num">${p.jackpot ? money(p.jackpot) : "—"}</td><td class="num">${p.ctp ? money(p.ctp) : "—"}</td><td class="num"><b>${money(p.total)}</b></td></tr>`).join("")}
+        ${R.payouts.map(p => `<tr><td>${esc(p.name)}${potKeeps(p.id) ? ` <span class="pill ok">to house pot</span>` : ""}</td><td class="num">${p.jackpot ? money(p.jackpot) : "—"}</td><td class="num">${p.ctp ? money(p.ctp) : "—"}</td><td class="num"><b>${money(p.total)}</b></td></tr>`).join("")}
         <tr><td><b>Total paid</b></td><td></td><td></td><td class="num"><b>${money(R.totalPaid)}</b></td></tr>
       </tbody>
     </table>
     <p class="small" style="margin:8px 0 0">${R.jackpotLeft ? `Jackpot leftover: <b>${money(R.jackpotLeft)}</b> stays in pot · ` : ""}CTP carryover to next event: <b>${money(R.ctpLeft)}</b></p>
   </div>
   ${hostBox(r, R)}
+  ${potRoundCard(r, R)}
   <div class="card">
     <div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0">Share with the group</h2>
       <button class="btn sm" data-act="copySummary">Copy</button>
@@ -751,6 +823,62 @@ function renderStatusCard(r){
       <span class="grow"></span><button class="btn" data-act="closeView">Back to history</button>
     </div>
   </div>`;
+}
+
+function potRoundCard(r, R){
+  const P = potForRound(r, R);
+  const live = r.id === S.currentRoundId;
+  const on = live ? (r.housePot === true || (r.housePot !== false && r.date >= S.housePot.cfg.date)) : potCounts(r);
+  return `<div class="card">
+    <div class="row"><h2 class="grow" style="margin:0">💰 House pot</h2><b>${on ? signed(P.total) : "not counted"}</b></div>
+    ${P.items.length ? `<table style="margin-top:8px"><tbody>${P.items.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${signed(x.amount)}</td></tr>`).join("")}</tbody></table>`
+      : `<p class="small muted" style="margin:8px 0 0">Nothing from this event goes to the pot.</p>`}
+    <p class="small muted" style="margin:8px 0">${live ? (on ? "Added to the house pot when you finish the round." : "This event won't change the house pot.") : (on ? `Included in the house pot (now ${money(potLedger().balance)}).` : "This event isn't counted in the house pot.")}</p>
+    <label class="f">Count this event in the house pot?</label>
+    <div class="opt2"><button class="${on ? "on yes" : ""}" data-act="potRound" data-v="1">Yes</button><button class="${on ? "" : "on no"}" data-act="potRound" data-v="0">No</button></div>
+  </div>`;
+}
+function renderPot(){
+  const hp = S.housePot, L = potLedger();
+  const today = new Date().toISOString().slice(0, 10);
+  const rows = [...L.rows].reverse();
+  return `
+  <div class="card hero">
+    <div class="kicker">House pot</div>
+    <div style="font-size:40px;font-weight:800;line-height:1.1;margin:4px 0">${money(L.balance)}</div>
+    <div class="small">Cash on hand for making change. Carryover and winnings for ${esc(hp.cfg.players.join(" and ") || "nobody")} are added automatically.</div>
+  </div>
+  <div class="card">
+    <h2>Take out or put in</h2>
+    <div class="grid2">
+      <div><label class="f">Amount ($)</label><input id="potAmt" inputmode="decimal" placeholder="20"></div>
+      <div><label class="f">Date</label><input id="potDate" type="date" value="${today}"></div>
+    </div>
+    <label class="f" style="margin-top:8px">Note</label>
+    <input id="potNote" placeholder="e.g. Change for Ford">
+    <div class="opt2" style="margin-top:10px">
+      <button class="btn" data-act="potAdd" data-v="-1">− Take out</button>
+      <button class="btn" data-act="potAdd" data-v="1">+ Put in</button>
+    </div>
+    <p class="small muted" style="margin:8px 0 0">Use “Take out” when change comes out of the pot, and “Put in” when it's paid back or to fix the balance.</p>
+  </div>
+  <div class="card">
+    <h2>History</h2>
+    ${rows.map(x => `<div class="potrow">
+      <div class="grow">
+        <div><b>${x.kind === "round" ? `<button class="linkbtn" data-act="openRound" data-id="${x.id}">${esc(x.label)}</button>` : esc(x.label)}</b></div>
+        <div class="small muted">${fmtDate(x.date)}${x.kind === "round" && x.items.length ? " · " + x.items.map(i => esc(i.label) + " " + signed(i.amount)).join(" · ") : ""}</div>
+        ${x.kind === "open" ? `<button class="btn sm" data-act="potOpening" style="margin-top:4px">Edit</button>` : x.kind === "manual" ? `<button class="btn sm danger" data-act="potDel" data-id="${x.id}" style="margin-top:4px">Remove</button>` : ""}
+      </div>
+      <div style="text-align:right;white-space:nowrap"><div class="${x.amount < 0 ? "neg" : "pos"}">${x.kind === "open" ? money(x.amount) : signed(x.amount)}</div><div class="small muted">bal ${money(x.balance)}</div></div>
+    </div>`).join("")}
+  </div>
+  <div class="card">
+    <h2>Whose winnings go to the pot</h2>
+    <input id="potPlayers" value="${esc(hp.cfg.players.join(", "))}" placeholder="Chris Craft, Bill Shigetani">
+    <p class="small muted" style="margin:8px 0 0">Names as they appear on the roster, separated by commas. Events before ${fmtDate(hp.cfg.date)} are already in the starting balance; turn any event on or off on its Results page.</p>
+  </div>
+  <button class="btn block" data-act="goTab" data-v="home">← Back to Home</button>`;
 }
 
 /* ---------- Year switcher ---------- */
@@ -827,6 +955,13 @@ function renderHome(){
       <button class="btn block" data-act="goTab" data-v="round">Start a round →</button></div>`;
   }
 
+  const potNow = potLedger();
+  const potLive = cur && (cur.housePot === true || (cur.housePot !== false && cur.date >= S.housePot.cfg.date)) ? potForRound(cur).total : 0;
+  h += `<button class="card rowlink potcard" data-act="goTab" data-v="pot">
+    <span style="font-size:26px">💰</span>
+    <div class="grow"><div class="small muted">House pot</div><div class="potbal">${money(potNow.balance)}</div>
+      ${cur && potLive ? `<div class="small muted">${signed(potLive)} when the round in progress is finished</div>` : ""}</div>
+    <span class="chev">›</span></button>`;
   const attn = done.filter(r => statusOf(r).key === "attn").slice(0, 3);
   if (attn.length) h += `<div class="card" style="border-color:var(--amber)"><h2 style="margin:0 0 4px">Needs attention</h2>
     ${attn.map(r => `<button class="rowlink" data-act="openRound" data-id="${r.id}"><div class="grow"><b>${fmtDate(r.date)}</b> · ${esc(r.course)}<div class="small" style="color:var(--amber)">${esc(openItems(r, computeResults(r))[0])}</div></div><span class="chev">›</span></button>`).join("")}</div>`;
@@ -1129,6 +1264,27 @@ document.addEventListener("click", ev => {
       } else r.completedAt = null;
       save(); render(); break;
     }
+    case "potRound": r.housePot = b.dataset.v === "1"; save(); render(); break;
+    case "potAdd": {
+      const amt = Math.abs(parseFloat(($("#potAmt").value || "").replace(/[$,]/g, "")));
+      if (!amt) return toast("Enter an amount");
+      const out = b.dataset.v === "-1";
+      S.housePot.entries.push({ id: uid(), date: $("#potDate").value || new Date().toISOString().slice(0, 10), at: Date.now(),
+        amount: out ? -amt : amt, note: $("#potNote").value.trim() || (out ? "Change given" : "Put in") });
+      save(); render(); toast(`${out ? "Took out" : "Put in"} ${money(amt)}`); break;
+    }
+    case "potDel": {
+      const x = S.housePot.entries.find(e => e.id === id); if (!x) return;
+      if (!confirm(`Remove "${x.note}" (${signed(x.amount)}) from the house pot history?`)) return;
+      S.housePot.entries = S.housePot.entries.filter(e => e.id !== id);
+      S.housePot.deleted[id] = Date.now(); save(); render(); break;
+    }
+    case "potOpening": {
+      const c = S.housePot.cfg;
+      const a = prompt(`Starting balance on ${fmtDate(c.date)} ($):`, c.amount); if (a == null) return;
+      const n = parseFloat(String(a).replace(/[$,]/g, "")); if (isNaN(n)) return toast("That isn't a number");
+      c.amount = n; c.u = Date.now(); save(); render(); break;
+    }
     case "openRound": ui.viewRoundId = id; ui.tab = "round"; ui.sub = "results"; render(); window.scrollTo(0, 0); break;
     case "closeView": ui.viewRoundId = null; ui.tab = "history"; render(); break;
     case "copySummary": copyText(summaryText(r)); break;
@@ -1228,6 +1384,7 @@ document.addEventListener("change", ev => {
     const x = scheduledFor(t.value); $("#nrDate").value = x.date; $("#nrCourse").value = x.course; $("#nrTee").value = x.teeTime || "";
   }
   else if (t.dataset.ctp){ r.ctp = r.ctp || {}; r.ctp[t.dataset.ctp] = t.value; save(); render(); }
+  else if (t.id === "potPlayers"){ S.housePot.cfg.players = t.value.split(",").map(x => x.trim()).filter(Boolean); S.housePot.cfg.u = Date.now(); save(); render(); }
   else if (t.id === "importFile") importData(t.files[0]);
   else if (t.id === "scanFile"){ const files = [...t.files]; t.value = ""; if (files.length) runScan(files); }
   else if (t.dataset.scanmap != null){ scan.rows[+t.dataset.scanmap].target = t.value; }
@@ -1278,6 +1435,7 @@ function importData(file){
       });
       if (Array.isArray(d.schedule)) d.schedule.forEach(x => { if (!S.schedule.some(y => y.date === x.date)) S.schedule.push(x); });
       if (Array.isArray(d.courses)) d.courses.forEach(c => { if (!S.courses.some(x => x.name === c.name)) S.courses.push(c); });
+      if (d.housePot){ S.housePot = mergePot(S.housePot, d.housePot); ensureHousePot(S); }
       save(); render(); toast(`Imported: ${added} new, ${updated} updated rounds`);
     } catch(e){ toast("That file isn't a Castle High backup"); }
     $("#importFile").value = "";
@@ -1566,6 +1724,8 @@ function mergeStates(local, remote, preferRemote){
   M.deleted = del;
   M._metaU = Math.max(L._metaU || 0, R._metaU || 0);
   M.seedVersion = Math.max(L.seedVersion || 0, R.seedVersion || 0);
+  M.housePot = mergePot(L.housePot, R.housePot);
+  if (!M.housePot) delete M.housePot;
   if (M.currentRoundId && !M.rounds.some(r => r.id === M.currentRoundId)) M.currentRoundId = null;
   return M;
 }
@@ -1607,7 +1767,7 @@ async function syncNow(manual){
         newRev = put.data.rev;
       }
       const before = JSON.stringify(S);
-      S = merged;
+      S = merged; ensureHousePot(S);
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
       setSyncCfg(Object.assign(cfg, { rev: newRev, snap: hashesOf(S), lastOk: Date.now(), joined: true }));
       if (before !== JSON.stringify(S) && !document.activeElement.matches("input,textarea,select")) render();
