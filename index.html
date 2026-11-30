@@ -344,7 +344,9 @@ function nextScheduled(){
   const played = new Set(S.rounds.map(r => r.date));
   return [...S.schedule].sort((a, b) => a.date.localeCompare(b.date)).find(x => x.date >= today && !played.has(x.date));
 }
+const potEra = date => !!(S.housePot && date >= S.housePot.cfg.date);  // from this date, leftovers go to the house pot instead of the next event
 function prevCarry(date){
+  if (potEra(date)) return 0;
   const prev = S.rounds.filter(r => r.date < date).sort((a, b) => b.date.localeCompare(a.date))[0];
   return prev ? computeResults(prev).ctpLeft : 0;
 }
@@ -435,7 +437,8 @@ function computeResults(r){
 
 /* ============ House pot ============ */
 /* The host's cash box: used for making change. Leftovers (carryover) from each event go in, and so do
-   winnings paid to the players listed in cfg.players. The carryover an event uses comes back out.
+   winnings paid to the players listed in cfg.players. Leftovers no longer roll into the next event's CTP prize;
+   if a CTP carry-in is typed in by hand, it comes out of the pot.
    Event amounts are worked out from the round itself (never stored), so editing a round keeps the pot right.
    Only events dated on/after cfg.date count automatically (the opening balance already covers older ones);
    a round can be switched on/off by hand with r.housePot = true/false. */
@@ -476,7 +479,7 @@ function potForRound(r, R){
     const nm = (pl ? pl.name : p.name).trim().toLowerCase();
     if (p.total && names.includes(nm)) items.push({ label: `${pl ? pl.name : p.name} winnings`, amount: p.total, playerId: p.id });
   });
-  if (R.ctpCarryIn) items.push({ label: "Last event's carryover, used for CTP", amount: -R.ctpCarryIn });
+  if (R.ctpCarryIn) items.push({ label: "Added to CTP prize from the pot", amount: -R.ctpCarryIn });
   return { items, total: items.reduce((s, x) => s + x.amount, 0) };
 }
 const potKeeps = id => { const pl = playerById(id); return !!pl && S.housePot.cfg.players.some(n => n.trim().toLowerCase() === pl.name.trim().toLowerCase()); };
@@ -519,8 +522,9 @@ function summaryText(r){
   R.payouts.forEach(p => L.push(p.name.padEnd(w) + c(p.jackpot ? "$" + p.jackpot : "—", 7) + c(p.ctp ? "$" + p.ctp : "—", 6) + c("$" + p.total, 7)));
   L.push("Total paid".padEnd(w + 13) + c("$" + R.totalPaid, 7));
   L.push("");
-  if (R.jackpotLeft) L.push(`Jackpot leftover: ${money(R.jackpotLeft)} stays in pot`);
-  L.push(`CTP carryover to next event: ${money(R.ctpLeft)}`);
+  if (R.jackpotLeft) L.push(`Jackpot leftover: ${money(R.jackpotLeft)} ${potEra(r.date) ? "goes to the house pot" : "stays in pot"}`);
+  if (potEra(r.date)){ if (R.ctpLeft) L.push(`CTP leftover: ${money(R.ctpLeft)} goes to the house pot`); }
+  else L.push(`CTP carryover to next event: ${money(R.ctpLeft)}`);
   if (R.gfHost.length){
     L.push("");
     L.push(`Green fees paid to host${r.host ? " (" + r.host + ")" : ""}: ${R.gfHost.length}${R.fee ? " × " + money(R.fee) + " = " + money(R.fee * R.gfHost.length) : ""}${r.hostPaidCourse ? " ✓ paid to course" : ""}`);
@@ -751,8 +755,8 @@ function renderCtp(r){
   return `
   <div class="card">
     <h2>Closest to the pin — ${esc(r.course)}</h2>
-    <p class="small muted" style="margin:0 0 10px">Pot ${money(R.ctpPot)}: ${money(R.cp)} × ${r.entries.length} players (guests included)${R.ctpCarryIn ? " + " + money(R.ctpCarryIn) + " carried over" : ""}. Split across holes that have a winner: currently <b>${money(R.perHole)}/hole</b>. Anything left carries over to the next event (now ${money(R.ctpLeft)}).</p>
-    <div class="row" style="margin-bottom:12px"><label class="f grow" style="margin:0">Carryover in from last event ($)</label><input data-rf="ctpCarryIn" inputmode="decimal" value="${esc(r.ctpCarryIn ?? 0)}" style="max-width:110px"></div>
+    <p class="small muted" style="margin:0 0 10px">Pot ${money(R.ctpPot)}: ${money(R.cp)} × ${r.entries.length} players (guests included)${R.ctpCarryIn ? " + " + money(R.ctpCarryIn) + " carried over" : ""}. Split across holes that have a winner: currently <b>${money(R.perHole)}/hole</b>. ${potEra(r.date) ? `Anything left goes to the house pot (now ${money(R.ctpLeft)}).` : `Anything left carries over to the next event (now ${money(R.ctpLeft)}).`}</p>
+    ${potEra(r.date) && !Number(r.ctpCarryIn) ? "" : `<div class="row" style="margin-bottom:12px"><label class="f grow" style="margin:0">${potEra(r.date) ? "Added from house pot ($)" : "Carryover in from last event ($)"}</label><input data-rf="ctpCarryIn" inputmode="decimal" value="${esc(r.ctpCarryIn ?? 0)}" style="max-width:110px"></div>`}
     ${R.holes.length ? R.holes.map(h => `
       <div class="row" style="margin-bottom:10px">
         <div style="width:64px;font-weight:700;font-size:18px">#${h.hole}</div>
@@ -794,7 +798,7 @@ function renderResults(r){
         <tr><td><b>Total paid</b></td><td></td><td></td><td class="num"><b>${money(R.totalPaid)}</b></td></tr>
       </tbody>
     </table>
-    <p class="small" style="margin:8px 0 0">${R.jackpotLeft ? `Jackpot leftover: <b>${money(R.jackpotLeft)}</b> stays in pot · ` : ""}CTP carryover to next event: <b>${money(R.ctpLeft)}</b></p>
+    <p class="small" style="margin:8px 0 0">${potEra(r.date) ? `Leftover to house pot: <b>${money((R.jackpotLeft || 0) + R.ctpLeft)}</b>` : `${R.jackpotLeft ? `Jackpot leftover: <b>${money(R.jackpotLeft)}</b> stays in pot · ` : ""}CTP carryover to next event: <b>${money(R.ctpLeft)}</b>`}</p>
   </div>
   ${hostBox(r, R)}
   ${potRoundCard(r, R)}
@@ -918,7 +922,7 @@ function renderHome(){
   const done = S.rounds.filter(r => r.id !== S.currentRoundId).sort((a, b) => b.date.localeCompare(a.date));
   const year = String((nx && nx.date) || (done[0] && done[0].date) || new Date().getFullYear()).slice(0, 4);
   const latest = [...S.rounds].sort((a, b) => b.date.localeCompare(a.date))[0];
-  const carry = latest ? computeResults(latest).ctpLeft : 0;
+  const carry = nx ? prevCarry(nx.date) : (latest && !potEra(latest.date) ? computeResults(latest).ctpLeft : 0);
   const sched = S.schedule.filter(x => x.date.startsWith(year));
   const playedThisYear = S.rounds.filter(r => r.date.startsWith(year)).length;
   const medals = ["🥇", "🥈", "🥉"];
@@ -984,7 +988,7 @@ function renderHome(){
   if (st.length){
     h += `<div class="card">
       <div class="row"><h2 class="grow" style="margin:0">${year} money list</h2><button class="btn sm" data-act="goTab" data-v="history">All</button></div>
-      <p class="small muted" style="margin:4px 0 6px">${playedThisYear} of ${sched.length || "?"} events played · CTP carryover now ${money(carry)}</p>
+      <p class="small muted" style="margin:4px 0 6px">${playedThisYear} of ${sched.length || "?"} events played${carry ? ` · CTP carryover now ${money(carry)}` : ""}</p>
       <table><thead><tr><th></th><th>Player</th><th class="num">Wins</th><th class="num">Won</th></tr></thead><tbody>
       ${st.slice(0, 5).map((x, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(x.name)}</td><td class="num">${x.wins}</td><td class="num"><b>${money(x.won)}</b></td></tr>`).join("")}
       </tbody></table>
