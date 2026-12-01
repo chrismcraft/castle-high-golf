@@ -153,7 +153,9 @@ body.kb .subtabs{position:static}
 .rowlink:first-of-type{border-top:0}
 .rowlink .chev{color:var(--muted);font-size:20px}
 .podium div{display:flex;gap:8px;align-items:baseline;padding:3px 0}
-.holes{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin:6px 0}
+.holes{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin:6px 0}
+.holes label.tot{justify-content:flex-start;font-weight:600}
+.holes label.tot b{display:flex;align-items:center;justify-content:center;min-height:36px;font-size:16px;color:var(--ink)}
 .holes label{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--muted)}
 .holes input{padding:6px 0;text-align:center;min-height:36px;font-size:16px;width:100%}
 .holes input.unclear{border:2px solid var(--amber);background:var(--amber-soft)}
@@ -685,7 +687,6 @@ function renderMoney(r){
   if (!r.entries.length) return `<div class="card empty">Pick players on the Field tab first.</div>`;
   const sorted = [...r.entries].sort((a, b) => a.name.localeCompare(b.name));
   return `
-  ${hostBox(r, R)}
   <div class="card">
     <div class="stat">
       <div><b>${money(R.buyInPaid)}</b><span>buy-ins collected of ${money(R.buyInDue)}</span></div>
@@ -718,7 +719,8 @@ function renderMoney(r){
     <button class="btn" data-act="allPaid">Mark all buy-ins paid</button>
     <div class="grow"></div>
     <button class="btn primary" data-act="sub" data-v="scores">Next: Scores →</button>
-  </div>`;
+  </div>
+  ${hostBox(r, R)}`;
 }
 
 function renderScores(r){
@@ -1027,7 +1029,7 @@ function renderHistory(){
       return `<li>
         <div class="grow">
           <div><b>${fmtDate(r.date)}</b> <span class="pill ${statusOf(r).cls}">${statusOf(r).label}</span></div>
-          <div class="small muted">${esc(r.course)} · ${r.entries.length} players${win ? " · 🥇 " + esc(win) + " (net " + R.board[0].net + ")" : ""}</div>
+          <div class="small muted">${esc(r.course)}${Number(r.greenFee) ? " · 💵 " + money(Number(r.greenFee)) + " green fee" : ""} · ${r.entries.length} players${win ? " · 🥇 " + esc(win) + " (net " + R.board[0].net + ")" : ""}</div>
           ${statusOf(r).key === "attn" ? `<div class="small" style="color:var(--amber)">${esc(openItems(r, R)[0])}${openItems(r, R).length > 1 ? ` (+${openItems(r, R).length - 1} more)` : ""}</div>` : ""}
         </div>
         <button class="btn sm" data-act="openRound" data-id="${r.id}">Open</button>
@@ -1035,7 +1037,30 @@ function renderHistory(){
     }).join("")}
     </ul>
   </div>
+  ${renderCourseFees()}
   ${renderLeaderboardSeason(year)}`;
+}
+
+/* Green fees by course, from every saved round (all years); newest first per course */
+function renderCourseFees(){
+  const by = {};
+  [...S.rounds].sort((a, b) => b.date.localeCompare(a.date)).forEach(r => {
+    const fee = Number(r.greenFee); if (!fee) return;
+    (by[r.course] = by[r.course] || []).push({ fee, date: r.date });
+  });
+  const courses = Object.keys(by).sort((a, b) => a.localeCompare(b));
+  if (!courses.length) return "";
+  return `<div class="card">
+    <h2>Green fees by course</h2>
+    <table class="scoretbl">
+      <thead><tr><th>Course</th><th class="num">Last fee</th><th>Last played</th></tr></thead>
+      <tbody>${courses.map(c => {
+        const list = by[c], last = list[0];
+        const others = [...new Set(list.slice(1).map(x => x.fee))].filter(f => f !== last.fee);
+        return `<tr><td>${esc(c)}${others.length ? `<div class="small muted">earlier: ${others.map(f => money(f)).join(", ")}</div>` : ""}</td><td class="num"><b>${money(last.fee)}</b></td><td class="small">${fmtDate(last.date)}</td></tr>`;
+      }).join("")}</tbody>
+    </table>
+  </div>`;
 }
 
 function seasonStats(year){
@@ -1346,7 +1371,10 @@ document.addEventListener("input", ev => {
     const row = scan.rows[+t.dataset.scanrow]; const v = parseInt(t.value, 10);
     row.holes[+t.dataset.scanhole] = isNaN(v) ? 0 : v;
     t.classList.remove("unclear");
-    const g = $("#scangross-" + t.dataset.scanrow); if (g) g.textContent = scanGross(row);
+    const i = t.dataset.scanrow;
+    const set = (id, v) => { const el = $("#" + id + "-" + i); if (el) el.textContent = v; };
+    set("scangross", scanGross(row));
+    set("scanout", scanNine(row, 0)); set("scanin", scanNine(row, 9));
     return;
   }
   if (t.dataset.scanhcp != null){ scan.rows[+t.dataset.scanhcp].hcp = t.value.trim(); return; }
@@ -1581,6 +1609,7 @@ async function runScan(files){
   if (ui.tab === "round") render();
 }
 const scanGross = row => row.holes.reduce((a, b) => a + (b || 0), 0);
+const scanNine = (row, from) => row.holes.slice(from, from + 9).reduce((a, b) => a + (b || 0), 0);
 
 function renderScanCard(r){
   if (!scan || scan.roundId !== r.id){
@@ -1604,7 +1633,7 @@ function renderScanCard(r){
       return `<div class="scanbox">
         <div class="row" style="margin-bottom:4px"><span class="small muted">On card: <b>${esc(row.name)}</b></span></div>
         <select data-scanmap="${i}">${opts(row.target)}</select>
-        <div class="holes">${row.holes.map((h, j) => `<label>${j + 1}<input inputmode="numeric" pattern="[0-9]*" data-scanrow="${i}" data-scanhole="${j}" value="${h || ""}" class="${row.unclear.includes(j + 1) || !h ? "unclear" : ""}"></label>`).join("")}</div>
+        <div class="holes">${row.holes.map((h, j) => `<label>${j + 1}<input inputmode="numeric" pattern="[0-9]*" data-scanrow="${i}" data-scanhole="${j}" value="${h || ""}" class="${row.unclear.includes(j + 1) || !h ? "unclear" : ""}"></label>${j === 8 ? `<label class="tot">Out<b id="scanout-${i}">${scanNine(row, 0)}</b></label>` : j === 17 ? `<label class="tot">In<b id="scanin-${i}">${scanNine(row, 9)}</b></label>` : ""}`).join("")}</div>
         <div class="row small">
           <span>Gross <b id="scangross-${i}">${g}</b></span>
           ${row.writtenTotal && row.writtenTotal !== g ? `<span style="color:var(--amber)">card total says ${row.writtenTotal}</span>` : ""}
