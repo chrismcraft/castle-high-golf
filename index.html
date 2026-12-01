@@ -1610,6 +1610,8 @@ function renderScanCard(r){
           ${row.writtenTotal && row.writtenTotal !== g ? `<span style="color:var(--amber)">card total says ${row.writtenTotal}</span>` : ""}
           <span class="grow"></span>
           <span>Course HCP on card</span><input data-scanhcp="${i}" value="${esc(row.hcp)}" style="width:70px;min-height:34px;padding:4px 6px">
+          ${(() => { const cur = r.entries.find(x => x.playerId === row.target); const was = cur ? String(cur.hcp || "").trim() : "";
+            return was && row.hcp && parseHcp(row.hcp) != null && parseHcp(row.hcp) !== parseHcp(was) ? `<span class="muted">replaces ${esc(was)}</span>` : ""; })()}
         </div>
         <div class="row small" style="margin-top:6px"><span>🎯 CTP won on hole(s)</span><input data-scanctp="${i}" value="${esc(row.ctp || "")}" placeholder="none" style="width:110px;min-height:34px;padding:4px 6px"><span class="muted">par 3s: ${courseOf(r).par3s.join(", ")}</span></div>
       </div>`;
@@ -1640,8 +1642,10 @@ function applyScan(){
     if (!e){ const p = playerById(row.target); if (!p) return; e = newEntry(p); r.entries.push(e); }
     e.holes = row.holes.slice();
     e.gross = String(scanGross(row)); e.grossOnly = null; e.netOnly = null;
-    // Course handicap: keep what's already entered (from Squabbit); fill from the card only when blank
-    if (!isGuest(e) && !String(e.hcp || "").trim() && row.hcp){ e.hcp = row.hcp; rememberHcp(e); }
+    // Course handicap: the one written on the card is this round's Squabbit course handicap,
+    // so it replaces the pre-filled one (last round's, which can differ by course). Blank card = keep.
+    const cardHcp = String(row.hcp || "").trim();
+    if (!isGuest(e) && parseHcp(cardHcp) != null){ e.hcp = cardHcp; rememberHcp(e); e.netOnly = null; }
   });
   r.ctp = r.ctp || {};
   Object.entries(ctpClaims).forEach(([h, id]) => { r.ctp[h] = id; });
