@@ -309,7 +309,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 /* ============ Helpers ============ */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-const money = n => "$" + (Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const money = n => { const v = Math.round(n * 100) / 100; return "$" + v.toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }); };
 function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove("show"), 1800); }
 function nextSaturday(){
   const d = new Date(); const add = (6 - d.getDay() + 7) % 7; d.setDate(d.getDate() + add);
@@ -482,8 +482,13 @@ function potForRound(r, R){
     if (p.total && names.includes(nm)) items.push({ label: `${pl ? pl.name : p.name} winnings`, amount: p.total, playerId: p.id });
   });
   if (R.ctpCarryIn) items.push({ label: "Added to CTP prize from the pot", amount: -R.ctpCarryIn });
+  const lunch = potLunch(r);
+  if (lunch) items.push({ label: "Lunch", amount: -lunch });
   return { items, total: items.reduce((s, x) => s + x.amount, 0) };
 }
+const potLunch = r => Math.max(0, parseFloat(String(r.potLunch ?? "").replace(/[$,]/g, "")) || 0);  // lunch paid from the pot on event day
+// counts toward the pot, treating the round in progress as if it were finished
+const potOn = r => r.id === S.currentRoundId ? (r.housePot === true || (r.housePot !== false && r.date >= S.housePot.cfg.date)) : potCounts(r);
 const potKeeps = id => { const pl = playerById(id); return !!pl && S.housePot.cfg.players.some(n => n.trim().toLowerCase() === pl.name.trim().toLowerCase()); };
 function potLedger(){
   const hp = S.housePot, rows = [];
@@ -527,6 +532,7 @@ function summaryText(r){
   if (R.jackpotLeft) L.push(`Jackpot leftover: ${money(R.jackpotLeft)} ${potEra(r.date) ? "goes to the house pot" : "stays in pot"}`);
   if (potEra(r.date)){ if (R.ctpLeft) L.push(`CTP leftover: ${money(R.ctpLeft)} goes to the house pot`); }
   else L.push(`CTP carryover to next event: ${money(R.ctpLeft)}`);
+  if (potLunch(r) && potOn(r)) L.push(`🍔 Lunch paid from the house pot: ${money(potLunch(r))}`);
   if (R.gfHost.length){
     L.push("");
     L.push(`Green fees paid to host${r.host ? " (" + r.host + ")" : ""}: ${R.gfHost.length}${R.fee ? " × " + money(R.fee) + " = " + money(R.fee * R.gfHost.length) : ""}${r.hostPaidCourse ? " ✓ paid to course" : ""}`);
@@ -834,12 +840,13 @@ function renderStatusCard(r){
 function potRoundCard(r, R){
   const P = potForRound(r, R);
   const live = r.id === S.currentRoundId;
-  const on = live ? (r.housePot === true || (r.housePot !== false && r.date >= S.housePot.cfg.date)) : potCounts(r);
+  const on = potOn(r);
   return `<div class="card">
     <div class="row"><h2 class="grow" style="margin:0">💰 House pot</h2><b>${on ? signed(P.total) : "not counted"}</b></div>
     ${P.items.length ? `<table style="margin-top:8px"><tbody>${P.items.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${signed(x.amount)}</td></tr>`).join("")}</tbody></table>`
       : `<p class="small muted" style="margin:8px 0 0">Nothing from this event goes to the pot.</p>`}
     <p class="small muted" style="margin:8px 0">${live ? (on ? "Added to the house pot when you finish the round." : "This event won't change the house pot.") : (on ? `Included in the house pot (now ${money(potLedger().balance)}).` : "This event isn't counted in the house pot.")}</p>
+    <div class="row" style="margin-bottom:12px"><label class="f grow" style="margin:0">🍔 Lunch paid from the pot ($)</label><input data-rf="potLunch" inputmode="decimal" value="${esc(r.potLunch || "")}" placeholder="0" style="max-width:110px"></div>
     <label class="f">Count this event in the house pot?</label>
     <div class="opt2"><button class="${on ? "on yes" : ""}" data-act="potRound" data-v="1">Yes</button><button class="${on ? "" : "on no"}" data-act="potRound" data-v="0">No</button></div>
   </div>`;
@@ -866,7 +873,8 @@ function renderPot(){
       <button class="btn" data-act="potAdd" data-v="-1">− Take out</button>
       <button class="btn" data-act="potAdd" data-v="1">+ Put in</button>
     </div>
-    <p class="small muted" style="margin:8px 0 0">Use “Take out” when change comes out of the pot, and “Put in” when it's paid back or to fix the balance.</p>
+    <button class="btn block" data-act="potAdd" data-v="-1" data-note="Lunch" style="margin-top:8px">🍔 Lunch from the pot</button>
+    <p class="small muted" style="margin:8px 0 0">Use “Take out” when change comes out of the pot, and “Put in” when it's paid back or to fix the balance. For lunch on a tournament day, you can also enter it on that event's Results page.</p>
   </div>
   <div class="card">
     <h2>History</h2>
@@ -1299,8 +1307,8 @@ document.addEventListener("click", ev => {
       if (!amt) return toast("Enter an amount");
       const out = b.dataset.v === "-1";
       S.housePot.entries.push({ id: uid(), date: $("#potDate").value || new Date().toISOString().slice(0, 10), at: Date.now(),
-        amount: out ? -amt : amt, note: $("#potNote").value.trim() || (out ? "Change given" : "Put in") });
-      save(); render(); toast(`${out ? "Took out" : "Put in"} ${money(amt)}`); break;
+        amount: out ? -amt : amt, note: (b.dataset.note && $("#potNote").value.trim() ? `${b.dataset.note}: ${$("#potNote").value.trim()}` : b.dataset.note || $("#potNote").value.trim()) || (out ? "Change given" : "Put in") });
+      save(); render(); toast(`${b.dataset.note ? b.dataset.note + ": took" : out ? "Took" : "Put"} ${out ? "out" : "in"} ${money(amt)}`); break;
     }
     case "potDel": {
       const x = S.housePot.entries.find(e => e.id === id); if (!x) return;
@@ -1411,6 +1419,7 @@ document.addEventListener("change", ev => {
   const r = activeRound();
   if (t.dataset.rf === "course"){ r.course = t.value; r.ctp = {}; save(); render(); }
   else if (t.dataset.rf === "ctpCarryIn"){ r.ctpCarryIn = Number(t.value) || 0; save(); render(); }
+  else if (t.dataset.rf === "potLunch"){ const n = potLunch({ potLunch: t.value }); r.potLunch = n || ""; save(); render(); if (n) toast(`Lunch ${money(n)} from the house pot`); }
   else if (t.dataset.schf && t.dataset.schf !== "teeTime"){ S.schedule[+t.dataset.i][t.dataset.schf] = t.value; save(); render(); }
   else if (t.id === "nrSched" && t.value){
     const x = scheduledFor(t.value); $("#nrDate").value = x.date; $("#nrCourse").value = x.course; $("#nrTee").value = x.teeTime || "";
