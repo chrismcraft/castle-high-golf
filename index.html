@@ -165,9 +165,12 @@ body.kb .subtabs{position:static}
 a{color:var(--green-2)}
 button.pill{line-height:1.4;min-height:0}
 #scanCard{scroll-margin-top:calc(120px + env(safe-area-inset-top))}
+.tray{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
+.tray img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none}
+.photoview .pvrm{display:block;margin:-2px auto 14px}
 .savedscan{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
 .photoview{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
-.photoview .pvbar{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:var(--card);border-bottom:1px solid var(--line)}
+.photoview .pvbar{padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:var(--card);border-bottom:1px solid var(--line)}
 .photoview .pvbody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 0 calc(16px + env(safe-area-inset-bottom))}
 .photoview .pvbody img{display:block;width:100%;height:auto;margin:0 auto 8px}
 .photoview .pvbody img.zoom{width:250%;max-width:none}
@@ -196,6 +199,7 @@ button.pill{line-height:1.4;min-height:0}
 <div class="toast" id="toast"></div>
 <input type="file" id="importFile" accept="application/json,.json" class="hidden">
 <input type="file" id="scanFile" accept="image/*" multiple class="hidden">
+<input type="file" id="camFile" accept="image/*" capture="environment" class="hidden">
 
 <script>
 "use strict";
@@ -1366,6 +1370,11 @@ document.addEventListener("click", ev => {
     case "removeKey": if (!confirm("Remove the API key from this device?")) return; setApiKey(""); render(); break;
     case "testKey": testKey(); break;
     case "scan": $("#scanFile").click(); break;
+    case "camera": $("#camFile").click(); break;
+    case "readPhotos": readSaved(id); break;
+    case "photosOnly": savePhotosOnly(id); break;
+    case "savePhotos": savePhotosToLibrary(); break;
+    case "removePhoto": removePhoto(id, +b.dataset.i); break;
     case "scanApply": applyScan(); break;
     case "scanCancel": closeScan(); break;
     case "scanRetry": retryScan(); break;
@@ -1442,7 +1451,7 @@ document.addEventListener("change", ev => {
   else if (t.dataset.ctp){ r.ctp = r.ctp || {}; r.ctp[t.dataset.ctp] = t.value; save(); render(); }
   else if (t.id === "potPlayers"){ S.housePot.cfg.players = t.value.split(",").map(x => x.trim()).filter(Boolean); S.housePot.cfg.u = Date.now(); save(); render(); }
   else if (t.id === "importFile") importData(t.files[0]);
-  else if (t.id === "scanFile"){ const files = [...t.files]; t.value = ""; if (files.length) runScan(files); }
+  else if (t.id === "scanFile" || t.id === "camFile"){ const files = [...t.files]; t.value = ""; if (files.length) addPhotos(files); }
   else if (t.dataset.scanmap != null){ scan.rows[+t.dataset.scanmap].target = t.value; }
 });
 
@@ -1530,13 +1539,13 @@ async function testKey(){
   } catch(e){ st.textContent = apiErrorText(e); }
 }
 
-/* Shrink phone photos so uploads are quick and cheap (long edge 1800px, JPEG). */
+/* Shrink phone photos so they're quick to send and store (long edge 2400px, JPEG). */
 function shrinkImage(file){
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const max = 1800, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const max = 2400, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement("canvas");
       c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
@@ -1590,16 +1599,44 @@ Other club players: ${roster.filter(n => !names.includes(n)).join(", ")}.
 Set roster_match to the exact name from these lists when the name on the card clearly means that person (first names and nicknames count). Leave it empty if unsure.`;
 }
 
-async function runScan(files){
+/* Photos taken or chosen go into this round's tray (a saved scan with status "pending") straight away,
+   so nothing is lost if the phone reloads the app. Then: read the scores, or just keep the photos. */
+async function addPhotos(files){
   const r = activeRound(); if (!r) return;
-  if (!getApiKey()){ toast("Add your Anthropic API key in Settings first"); ui.tab = "settings"; render(); return; }
-  scan = { status: "working", rows: [], roundId: r.id, count: files.length, id: uid() }; render();
   let images;
-  try { images = await Promise.all(files.map(shrinkImage)); }
-  catch(e){ scan.status = "error"; scan.error = e.message || String(e); if (ui.tab === "round") render(); return; }
-  // Keep the photos on this device before calling Claude, so they're saved even if reading fails.
-  await saveScanRecord({ id: scan.id, roundId: r.id, at: Date.now(), photos: images, rows: [], status: "reading" });
-  await readScan(r, images);
+  try { images = await Promise.all(files.map(shrinkImage)); } catch(e){ return toast(e.message || "Couldn't open that photo"); }
+  const list = Array.isArray(savedScans[r.id]) ? savedScans[r.id] : [];
+  const pend = list.find(x => x.status === "pending");
+  const rec = (pend && await getScanRecord(pend.id)) || { id: uid(), roundId: r.id, at: Date.now(), photos: [], rows: [], status: "pending" };
+  rec.photos = rec.photos.concat(images);
+  if (scan && scan.roundId === r.id && scan.status !== "working") scan = null;
+  await saveScanRecord(rec); await loadSavedScans(r.id);
+  toast(`${images.length} photo${images.length === 1 ? "" : "s"} added`);
+}
+async function readSaved(id){
+  const rec = await getScanRecord(id); if (!rec || !(rec.photos || []).length) return toast("No photos to read");
+  const r = roundById(rec.roundId); if (!r) return toast("That round has been deleted");
+  if (!getApiKey()){ toast("Add your Anthropic API key in Settings first"); ui.tab = "settings"; render(); return; }
+  scan = { status: "working", rows: [], roundId: r.id, count: rec.photos.length, id: rec.id }; render();
+  await updateScanRecord(rec.id, { status: "reading", error: "" });
+  await readScan(r, rec.photos);
+}
+async function savePhotosOnly(id){
+  const rec = await getScanRecord(id); if (!rec) return;
+  // Older scans didn't keep photos: link these to the players those scans filled in, so their 📷 opens them.
+  const r = roundById(rec.roundId); let linked = 0;
+  if (r){ r.entries.forEach(e => { if (e.holes && !e.scanId){ e.scanId = rec.id; linked++; } }); if (linked) save(); }
+  await updateScanRecord(id, { status: "photos" });
+  await loadSavedScans(rec.roundId);
+  toast(linked ? `Photos saved and linked to ${linked} scanned player${linked === 1 ? "" : "s"}` : "Photos saved");
+}
+async function removePhoto(id, i){
+  const rec = await getScanRecord(id); if (!rec) return;
+  if (!confirm("Remove this photo?")) return;
+  rec.photos.splice(i, 1);
+  if (!rec.photos.length){ await scanStore("readwrite", st => st.delete(id)).catch(() => {}); closePhotos(); }
+  else { await saveScanRecord(rec); showScanPhotos(id); }
+  await loadSavedScans(rec.roundId);
 }
 async function readScan(r, images){
   try {
@@ -1682,7 +1719,7 @@ async function loadSavedScans(roundId){
   let list = [];
   try { list = await scanStore("readonly", st => st.index("roundId").getAll(roundId)) || []; } catch(e){}
   savedScans[roundId] = list.sort((a, b) => b.at - a.at).map(x => ({ id: x.id, at: x.at, photos: (x.photos || []).length,
-    players: (x.rows || []).length, status: x.status }));
+    players: (x.rows || []).length, status: x.status, thumbs: x.status === "pending" ? x.photos : [] }));
   if (ui.tab === "round") render();
 }
 const scanWhen = at => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -1690,6 +1727,7 @@ const scanWhen = at => new Date(at).toLocaleString(undefined, { month: "short", 
 async function reopenScan(id){
   const rec = await getScanRecord(id);
   if (!rec) return toast("That scan isn't saved on this device");
+  if (rec.status === "photos" || rec.status === "pending") return readSaved(id);
   const base = { id: rec.id, roundId: rec.roundId, count: (rec.photos || []).length, reopened: true };
   if (rec.status === "error" || rec.status === "reading" || !(rec.rows || []).length && rec.status !== "review")
     scan = Object.assign(base, { status: "error", error: rec.error || "This scan didn't finish reading.", rows: [] });
@@ -1703,11 +1741,7 @@ async function reopenScan(id){
 async function retryScan(){
   const rec = scan && scan.id && await getScanRecord(scan.id);
   if (!rec || !(rec.photos || []).length){ $("#scanFile").click(); return; }
-  const r = roundById(rec.roundId); if (!r) return;
-  if (!getApiKey()){ toast("Add your Anthropic API key in Settings first"); ui.tab = "settings"; render(); return; }
-  scan = { status: "working", rows: [], roundId: r.id, count: rec.photos.length, id: rec.id }; render();
-  await updateScanRecord(rec.id, { status: "reading", error: "" });
-  await readScan(r, rec.photos);
+  await readSaved(rec.id);
 }
 async function closeScan(){
   const s = scan; scan = null; render();
@@ -1730,16 +1764,30 @@ async function showScanPhotos(id){
   const rec = await getScanRecord(id);
   if (!rec) return toast("Those photos are saved on the device that scanned them");
   closePhotos();
+  const day = (roundById(rec.roundId) || {}).date || new Date(rec.at).toISOString().slice(0, 10);
+  viewerFiles = (rec.photos || []).map((d, i) => new File([Uint8Array.from(atob(d), ch => ch.charCodeAt(0))], `Scorecard ${day} ${i + 1}.jpg`, { type: "image/jpeg" }));
+  const loose = rec.status === "pending" || rec.status === "photos";
   const v = document.createElement("div");
   v.id = "photoView"; v.className = "photoview";
-  v.innerHTML = `<div class="pvbar"><div class="grow"><b>Scorecard photos</b><div class="small muted">${esc(scanWhen(rec.at))} · tap a photo to zoom</div></div>
-      ${(rec.rows || []).length ? `<button class="btn sm" data-act="photosReopen" data-id="${esc(rec.id)}">Scores</button>` : ""}
-      <button class="btn sm danger" data-act="scanDelete" data-id="${esc(rec.id)}">Delete</button>
+  v.innerHTML = `<div class="pvbar"><div class="row"><div class="grow"><b>Scorecard photos</b><div class="small muted">${esc(scanWhen(rec.at))} · tap a photo to zoom</div></div>
       <button class="btn sm primary" data-act="closePhotos">Done</button></div>
-    <div class="pvbody">${(rec.photos || []).map((d, i) => `<img data-act="zoomPhoto" alt="Scorecard photo ${i + 1}" src="data:image/jpeg;base64,${d}">`).join("")}</div>`;
+      <div class="row" style="margin-top:8px">${(rec.rows || []).length ? `<button class="btn sm" data-act="photosReopen" data-id="${esc(rec.id)}">Scores</button>` : ""}
+      <button class="btn sm" data-act="savePhotos">Save to Photos</button><span class="grow"></span>
+      <button class="btn sm danger" data-act="scanDelete" data-id="${esc(rec.id)}">Delete</button></div></div>
+    <div class="pvbody">${(rec.photos || []).map((d, i) => `<img data-act="zoomPhoto" alt="Scorecard photo ${i + 1}" src="data:image/jpeg;base64,${d}">${loose ? `<button class="btn sm danger pvrm" data-act="removePhoto" data-id="${esc(rec.id)}" data-i="${i}">Remove this photo</button>` : ""}`).join("")}</div>`;
   document.body.appendChild(v); document.body.style.overflow = "hidden";
 }
-function closePhotos(){ const v = $("#photoView"); if (v){ v.remove(); document.body.style.overflow = ""; } }
+let viewerFiles = [];
+function closePhotos(){ const v = $("#photoView"); if (v){ v.remove(); document.body.style.overflow = ""; } viewerFiles = []; }
+/* Files are made when the viewer opens, so the share sheet can open right away on tap (iPhone requires that). */
+function savePhotosToLibrary(){
+  const files = viewerFiles; if (!files.length) return;
+  if (navigator.canShare && navigator.canShare({ files })){
+    navigator.share({ files }).catch(e => { if (e.name !== "AbortError") toast("Couldn't open the share sheet"); });
+    return;
+  }
+  files.forEach(f => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+}
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closePhotos(); });
 const scanGross = row => row.holes.reduce((a, b) => a + (b || 0), 0);
 const scanNine = (row, from) => row.holes.slice(from, from + 9).reduce((a, b) => a + (b || 0), 0);
@@ -1747,17 +1795,22 @@ const scanNine = (row, from) => row.holes.slice(from, from + 9).reduce((a, b) =>
 function renderScanCard(r){
   if (!scan || scan.roundId !== r.id){
     if (savedScans[r.id] === undefined) loadSavedScans(r.id);
-    const list = Array.isArray(savedScans[r.id]) ? savedScans[r.id] : [];
-    return `<div class="card" id="scanCard"><div class="row"><div class="grow"><b>Scan scorecards</b><div class="small muted">Take or choose photos of the cards and Claude fills in the scores.${getApiKey() ? "" : " Needs your API key in Settings."}</div></div>
-      <button class="btn primary" data-act="scan">📷 Scan</button></div>
+    const all = Array.isArray(savedScans[r.id]) ? savedScans[r.id] : [];
+    const pend = all.find(x => x.status === "pending"), list = all.filter(x => x !== pend);
+    const n = pend ? pend.photos : 0;
+    return `<div class="card" id="scanCard"><div class="grow"><b>Scorecard photos</b><div class="small muted">Take photos of the cards here (they stay in the app, not your Photos app) or choose them from your library. Then Claude can read the scores.${getApiKey() ? "" : " Reading needs your API key in Settings."}</div></div>
+      ${pend ? `<div class="tray" style="margin-top:10px">${pend.thumbs.map(d => `<img data-act="scanPhotos" data-id="${esc(pend.id)}" alt="" src="data:image/jpeg;base64,${d}">`).join("")}</div>
+        <div class="grid2"><button class="btn" data-act="camera">📷 Take another</button><button class="btn" data-act="scan">🖼 Add from library</button>
+        <button class="btn" data-act="photosOnly" data-id="${esc(pend.id)}">Just save ${n === 1 ? "it" : "them"}</button><button class="btn primary" data-act="readPhotos" data-id="${esc(pend.id)}">Read scores (${n})</button></div>`
+      : `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="camera">📷 Take photos</button><button class="btn" data-act="scan">🖼 From library</button></div>`}
       ${list.length ? `<div style="margin-top:10px">${list.map(x => `<div class="savedscan">
-        <div class="grow small"><b>${esc(scanWhen(x.at))}</b><div class="muted">${x.photos} photo${x.photos === 1 ? "" : "s"}${x.players ? ` · ${x.players} player${x.players === 1 ? "" : "s"}` : ""} · ${x.status === "used" ? "scores used" : x.status === "review" ? "not used yet" : "didn't finish"}</div></div>
+        <div class="grow small"><b>${esc(scanWhen(x.at))}</b><div class="muted">${x.photos} photo${x.photos === 1 ? "" : "s"}${x.players ? ` · ${x.players} player${x.players === 1 ? "" : "s"}` : ""} · ${x.status === "used" ? "scores used" : x.status === "review" ? "not used yet" : x.status === "photos" ? "photos only" : "didn't finish"}</div></div>
         <button class="btn sm" data-act="scanPhotos" data-id="${esc(x.id)}">Photos</button>
-        <button class="btn sm" data-act="scanReopen" data-id="${esc(x.id)}">${x.status === "error" || x.status === "reading" ? "Retry" : "Scores"}</button></div>`).join("")}</div>` : ""}</div>`;
+        <button class="btn sm" data-act="scanReopen" data-id="${esc(x.id)}">${x.status === "error" || x.status === "reading" ? "Retry" : x.status === "photos" ? "Read" : "Scores"}</button></div>`).join("")}</div>` : ""}</div>`;
   }
   if (scan.status === "working") return `<div class="card" id="scanCard"><span class="spinner"></span>Reading ${scan.count} photo${scan.count === 1 ? "" : "s"}… this takes about 20 to 60 seconds.</div>`;
   if (scan.status === "error") return `<div class="card" id="scanCard" style="border-color:var(--red)"><b style="color:var(--red)">Scan didn't work</b><p class="small">${esc(scan.error)}</p>
-      <div class="row"><button class="btn primary" data-act="scanRetry">Try again</button>${scan.id ? `<button class="btn" data-act="scanPhotos" data-id="${esc(scan.id)}">Photos</button>` : ""}<button class="btn" data-act="scan">New photos</button><button class="btn" data-act="scanCancel">Close</button></div></div>`;
+      <div class="row"><button class="btn primary" data-act="scanRetry">Try again</button>${scan.id ? `<button class="btn" data-act="scanPhotos" data-id="${esc(scan.id)}">Photos</button>` : ""}<button class="btn" data-act="camera">New photos</button><button class="btn" data-act="scanCancel">Close</button></div></div>`;
   const inRound = new Set(r.entries.map(e => e.playerId));
   const opts = sel => `<option value="">Skip this player</option>
     <optgroup label="In this round">${r.entries.map(e => `<option value="${e.playerId}" ${sel === e.playerId ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</optgroup>
@@ -1765,7 +1818,7 @@ function renderScanCard(r){
   return `<div class="card" id="scanCard" style="border-color:var(--green-2)">
     <div class="row"><h2 class="grow" style="margin:0">Check the scanned scores</h2>${scan.id ? `<button class="btn sm" data-act="scanPhotos" data-id="${esc(scan.id)}">📷 Photos</button>` : ""}</div>
     ${scan.used ? `<p class="small" style="color:var(--amber);margin:8px 0 0">These scores were already used. Tapping Use these scores again replaces those players' current scores, including any changes made since.</p>` : ""}
-    <p class="small muted" style="margin:8px 0 10px">Fix anything that's wrong, then tap Use these scores. The photos and this screen are saved, so you can reopen them later from Scan scorecards. Holes Claude wasn't sure about are highlighted. Gross is the sum of the holes.${scan.cost ? ` (This scan cost about ${money(Math.max(0.01, scan.cost))}.)` : ""}</p>
+    <p class="small muted" style="margin:8px 0 10px">Fix anything that's wrong, then tap Use these scores. The photos and this screen are saved, so you can reopen them later from Scorecard photos. Holes Claude wasn't sure about are highlighted. Gross is the sum of the holes.${scan.cost ? ` (This scan cost about ${money(Math.max(0.01, scan.cost))}.)` : ""}</p>
     ${scan.notes ? `<p class="small" style="color:var(--amber);margin:0 0 10px">⚠️ ${esc(scan.notes)}</p>` : ""}
     ${scan.courseOnCard && scan.courseOnCard.toLowerCase().indexOf(r.course.split(" ")[0].toLowerCase()) < 0 ? `<p class="small" style="color:var(--amber);margin:0 0 10px">⚠️ The card says “${esc(scan.courseOnCard)}”, but this round is at ${esc(r.course)}.</p>` : ""}
     ${scan.rows.map((row, i) => {
