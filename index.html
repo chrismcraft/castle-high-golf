@@ -1587,15 +1587,15 @@ function scanPrompt(r){
   return `These are photos of paper golf scorecards from a Castle High Golf Club tournament at ${r.course} on ${fmtDate(r.date)}.
 
 Read every player's hole-by-hole scores.
-- Players are written in the rows above and below the HOLE row. A card can have up to four players. Different photos may show different cards, or the front and back of the same card; combine them so each player appears once.
+- Players are written in the rows above and below the HOLE row. A card can have up to four players. Each photo shows one card (one side only). If the same card appears in more than one photo, combine them so each player appears once.
 - Tick marks after a score (like 5' or 6\u2032\u2032) are putt marks. The digit alone is the score.
 - Scratched-out or overwritten numbers are common: use the final number. If you can't tell, put your best reading and list that hole in unclear_holes. Use 0 only for a blank hole.
-- Copy the handicap from the HCP column exactly as written, or empty if blank, a dash or crossed out.
+- Copy the handicap from the HCP column (the last column) into hcp_written exactly as written, or empty if blank, a dash or crossed out.
 - written_total is what the player wrote as TOTAL (don't calculate it).
-- Closest-to-the-pin (CTP) winners are shown ONLY by a hole number written right before or after the winner's name, in the name space (for example "8 Ford", "Ford 8", "Ford #8" or "Ford CTP 8"). A player can have more than one. List those hole numbers in that player's ctp_holes.
-  - The par 3s at this course are holes ${courseOf(r).par3s.join(", ")}. Only those numbers can be CTP holes; ignore any other number by a name.
+- Card layout: the player's name is in the first column at the start of the row; the HCP column is the last column at the end of the row.
+- Closest-to-the-pin (CTP) winners are shown ONLY by a hole number written in the name column, right after the name, or right before it when the name is too long to fit it after (for example "Ford 8", "Ford #8", "8 Ford" or "Ford CTP 8"). A player can have more than one. List those hole numbers in that player's ctp_holes.
+  - The par 3s at this course are holes ${courseOf(r).par3s.join(", ")}. Only those numbers can be CTP holes.
   - Ignore circles, stars, checkmarks and anything else in the hole score boxes. Players circle scores for other reasons, so they never mean CTP.
-  - The handicap is written in the HCP column, not next to the name. Never use a number from the HCP column as a CTP hole. If you can't tell whether a number by the name is a CTP hole or a handicap, leave it out of ctp_holes and mention it in notes.
   - Only one player can win each hole. If two players have the same hole number by their names, mention it in notes.
 
 Players signed up this round: ${names.join(", ") || "(none yet)"}.

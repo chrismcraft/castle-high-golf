@@ -34,7 +34,7 @@ Setup (once per device): create an API key at console.anthropic.com (add a few d
 `vendor/anthropic-sdk-1.8.0.js` is the official Anthropic JavaScript SDK bundled for the browser.
 
 ### Marking CTP winners on the card
-Mark each CTP winner by writing the hole number right before or after their name, like **#8 Ford** or **Ford #8** (the # keeps it from being mistaken for a handicap). Circles and stars on scores are ignored. The scan fills in the CTP tab; check it before finishing.
+Mark each CTP winner by writing the hole number next to their name in the first column, like **Ford 8** (or **8 Ford** if the name is too long). Circles and stars on scores are ignored. The handicap goes in the HCP column at the end of the row, as usual. The scan fills in the CTP tab; check it before finishing.
 
 ## Round status
 Each round shows **In progress**, **Needs attention** (host hasn't paid the course, unpaid buy-ins or green fees, missing scores) or **✓ Completed**. Tap **✓ Host paid the course** once the host settles up, and **Mark round complete** to close a round.
