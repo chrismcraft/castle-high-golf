@@ -35,6 +35,7 @@ A small Python service in Docker that keeps one shared copy of the scoring app's
 
 ## Backups and restore
 - Live data: `data/state.json`. Backups: `data/backups/` (the last 200 saves). Include the folder in Time Machine if you use it.
+- Scorecard photos: `data/scans/<id>/` holds each scan's photos as ordinary JPEG files (`photo-1.jpg`, ...) plus `scan.json` with the scores Claude read. They're saved once each, not copied into every backup. A scan deleted in the app is moved to `data/scans-deleted/`, never erased, so it can be recovered by moving its folder back (and removing its id from `data/scans-deleted.json`).
 - To roll back: `docker compose stop`, copy a backup over `data/state.json`, `docker compose start`.
 
 ## Settings (`.env`)

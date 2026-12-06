@@ -1634,7 +1634,7 @@ async function removePhoto(id, i){
   const rec = await getScanRecord(id); if (!rec) return;
   if (!confirm("Remove this photo?")) return;
   rec.photos.splice(i, 1);
-  if (!rec.photos.length){ await scanStore("readwrite", st => st.delete(id)).catch(() => {}); closePhotos(); }
+  if (!rec.photos.length){ await removeScanRecord(rec).catch(() => {}); closePhotos(); }
   else { await saveScanRecord(rec); showScanPhotos(id); }
   await loadSavedScans(rec.roundId);
 }
@@ -1702,10 +1702,15 @@ async function scanStore(mode, fn){
     t.oncomplete = () => res(out); t.onerror = t.onabort = () => rej(t.error);
   });
 }
-const getScanRecord = id => id ? scanStore("readonly", st => st.get(id)).catch(() => null) : Promise.resolve(null);
+const getRawScan = id => id ? scanStore("readonly", st => st.get(id)).catch(() => null) : Promise.resolve(null);
+const getScanRecord = id => getRawScan(id).then(x => x && !x.deleted ? x : null);
+const putRawScan = rec => scanStore("readwrite", st => st.put(rec));
+/* Every change gets a new u (change time); up is the u the home server last got. */
 async function saveScanRecord(rec){
+  rec.u = Math.max(Date.now(), (rec.u || 0) + 1);
   try {
-    await scanStore("readwrite", st => st.put(rec));
+    await putRawScan(rec);
+    scheduleScanSync();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch(e){ toast("Couldn't save the photos on this device"); }
   delete savedScans[rec.roundId];
@@ -1718,10 +1723,98 @@ async function loadSavedScans(roundId){
   savedScans[roundId] = "loading";
   let list = [];
   try { list = await scanStore("readonly", st => st.index("roundId").getAll(roundId)) || []; } catch(e){}
-  savedScans[roundId] = list.sort((a, b) => b.at - a.at).map(x => ({ id: x.id, at: x.at, photos: (x.photos || []).length,
-    players: (x.rows || []).length, status: x.status, thumbs: x.status === "pending" ? x.photos : [] }));
+  list = list.sort((a, b) => b.at - a.at);
+  savedScans[roundId] = list.map(x => ({ id: x.id, at: x.at, photos: (x.photos || []).length,
+    players: (x.rows || []).length, status: x.status, thumbs: x.status === "pending" ? x.photos : [],
+    backedUp: (x.up || 0) >= (x.u || 1) })).filter((x, i) => !list[i].deleted);
   if (ui.tab === "round") render();
 }
+/* With a home server, a delete is kept as a small marker until the server has it, so other devices delete it too. */
+async function removeScanRecord(rec){
+  if (syncCfg().url) await saveScanRecord({ id: rec.id, roundId: rec.roundId, at: rec.at, deleted: true, u: rec.u, up: rec.up });
+  else await scanStore("readwrite", st => st.delete(rec.id));
+  delete savedScans[rec.roundId];
+}
+
+/* ---------- Photo backup to the home server ----------
+   Each scan is uploaded whole (photos included) whenever it changes, and scans from other devices are downloaded.
+   Newest change wins; the server keeps the photos as JPEG files in data/scans/. */
+let scanSync = { busy: false, again: false, timer: null, error: "", waiting: 0, total: 0 };
+function scheduleScanSync(){
+  if (!syncCfg().url) return;
+  clearTimeout(scanSync.timer);
+  scanSync.timer = setTimeout(syncScans, 1500);
+}
+async function scanApi(cfg, method, path, body){
+  const res = await fetch(cfg.url + "/api/scans" + path, {
+    method, cache: "no-store",
+    headers: Object.assign({ "Authorization": "Bearer " + (cfg.token || "") }, body ? { "Content-Type": "application/json" } : {}),
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let data = null; try { data = await res.json(); } catch(e){}
+  return { status: res.status, data };
+}
+async function syncScans(){
+  const cfg = syncCfg(); if (!cfg.url || !cfg.joined) return;
+  if (scanSync.busy){ scanSync.again = true; return; }
+  scanSync.busy = true; let changed = false;
+  try {
+    const got = await scanApi(cfg, "GET", "");
+    if (got.status === 404) throw new Error("The home server needs updating to back up photos.");
+    if (got.status !== 200 || !got.data) throw new Error("The home server couldn't list photos (" + got.status + ").");
+    const remote = new Map(got.data.scans.map(m => [m.id, m])), gone = got.data.deleted || {};
+    const local = (await scanStore("readonly", st => st.getAll())) || [];
+    const mine = new Map(local.map(x => [x.id, x]));
+    const isDirty = x => (x.up || 0) < (x.u || 1);
+    // Upload what changed here
+    for (const rec of local){
+      if (!isDirty(rec)) continue;
+      const u = rec.u || 1, rm = remote.get(rec.id);
+      if (gone[rec.id] >= u || (rm && rm.u > u)) continue;   // the server has something newer: handled below
+      const body = Object.assign({}, rec, { u }); delete body.up;
+      const res = await scanApi(cfg, "PUT", "/" + encodeURIComponent(rec.id), rec.deleted ? { deleted: true, u } : body);
+      if (res.status === 410){ gone[rec.id] = res.data && res.data.deleted || u; continue; }
+      if (res.status === 409){ remote.set(rec.id, { id: rec.id, u: res.data.u }); continue; }
+      if (res.status === 401) throw new Error("The sync password doesn't match the server.");
+      if (res.status !== 200) throw new Error("The home server couldn't save photos (" + res.status + ").");
+      const now = await getRawScan(rec.id);               // it may have changed while uploading
+      if (now && (now.u || 1) === u){
+        if (now.deleted) await scanStore("readwrite", st => st.delete(rec.id));
+        else { now.up = u; await putRawScan(now); }
+        changed = true;
+      }
+    }
+    // Download scans that are newer on the server (from another device)
+    for (const [id, m] of remote){
+      const l = mine.get(id);
+      if (l && (l.u || 1) >= m.u) continue;
+      const full = await scanApi(cfg, "GET", "/" + encodeURIComponent(id));
+      if (full.status !== 200 || !full.data) continue;
+      const now = await getRawScan(id);
+      if (now && (now.u || 1) >= full.data.u) continue;
+      full.data.up = full.data.u;
+      await putRawScan(full.data); changed = true;
+    }
+    // Remove scans deleted on another device
+    for (const [id, t] of Object.entries(gone)){
+      const now = await getRawScan(id);
+      if (now && (now.u || 1) <= t){ await scanStore("readwrite", st => st.delete(id)); changed = true; }
+    }
+    const after = (await scanStore("readonly", st => st.getAll())) || [];
+    scanSync.waiting = after.filter(x => !x.deleted && isDirty(x)).length;
+    scanSync.total = after.filter(x => !x.deleted).length;
+    scanSync.error = "";
+  } catch(e){
+    scanSync.error = (e instanceof TypeError || !navigator.onLine) ? "" : e.message;   // offline: just try again later
+    try { const all = (await scanStore("readonly", st => st.getAll())) || [];
+      scanSync.waiting = all.filter(x => !x.deleted && (x.up || 0) < (x.u || 1)).length; } catch(_){}
+  }
+  scanSync.busy = false;
+  if (changed){ savedScans = {}; if (ui.tab === "round" && !document.activeElement.matches("input,textarea,select")) render(); }
+  showSync();
+  if (scanSync.again){ scanSync.again = false; scheduleScanSync(); }
+}
+
 const scanWhen = at => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 async function reopenScan(id){
@@ -1751,7 +1844,7 @@ async function closeScan(){
 async function deleteScan(id){
   const rec = await getScanRecord(id); if (!rec) return;
   if (!confirm(`Delete the ${(rec.photos || []).length} photo${(rec.photos || []).length === 1 ? "" : "s"} and saved scores from this scan? Scores already used in the round stay.`)) return;
-  try { await scanStore("readwrite", st => st.delete(id)); } catch(e){ return toast("Couldn't delete it"); }
+  try { await removeScanRecord(rec); } catch(e){ return toast("Couldn't delete it"); }
   const r = roundById(rec.roundId);
   if (r){ let ch = false; r.entries.forEach(e => { if (e.scanId === id){ delete e.scanId; ch = true; } }); if (ch) save(); }
   delete savedScans[rec.roundId];
@@ -1762,7 +1855,7 @@ async function deleteScan(id){
 async function showScanPhotos(id){
   if (!id) return toast("Photos weren't saved for this scan. Scans from now on keep their photos.");
   const rec = await getScanRecord(id);
-  if (!rec) return toast("Those photos are saved on the device that scanned them");
+  if (!rec) return toast(syncCfg().url ? "Those photos aren't on this device yet. They arrive when it syncs with the home server." : "Those photos are saved on the device that took them");
   closePhotos();
   const day = (roundById(rec.roundId) || {}).date || new Date(rec.at).toISOString().slice(0, 10);
   viewerFiles = (rec.photos || []).map((d, i) => new File([Uint8Array.from(atob(d), ch => ch.charCodeAt(0))], `Scorecard ${day} ${i + 1}.jpg`, { type: "image/jpeg" }));
@@ -1804,7 +1897,7 @@ function renderScanCard(r){
         <button class="btn" data-act="photosOnly" data-id="${esc(pend.id)}">Just save ${n === 1 ? "it" : "them"}</button><button class="btn primary" data-act="readPhotos" data-id="${esc(pend.id)}">Read scores (${n})</button></div>`
       : `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="camera">📷 Take photos</button><button class="btn" data-act="scan">🖼 From library</button></div>`}
       ${list.length ? `<div style="margin-top:10px">${list.map(x => `<div class="savedscan">
-        <div class="grow small"><b>${esc(scanWhen(x.at))}</b><div class="muted">${x.photos} photo${x.photos === 1 ? "" : "s"}${x.players ? ` · ${x.players} player${x.players === 1 ? "" : "s"}` : ""} · ${x.status === "used" ? "scores used" : x.status === "review" ? "not used yet" : x.status === "photos" ? "photos only" : "didn't finish"}</div></div>
+        <div class="grow small"><b>${esc(scanWhen(x.at))}</b><div class="muted">${x.photos} photo${x.photos === 1 ? "" : "s"}${x.players ? ` · ${x.players} player${x.players === 1 ? "" : "s"}` : ""} · ${x.status === "used" ? "scores used" : x.status === "review" ? "not used yet" : x.status === "photos" ? "photos only" : "didn't finish"}${syncCfg().url ? (x.backedUp ? " · ☁︎ backed up" : " · not backed up yet") : ""}</div></div>
         <button class="btn sm" data-act="scanPhotos" data-id="${esc(x.id)}">Photos</button>
         <button class="btn sm" data-act="scanReopen" data-id="${esc(x.id)}">${x.status === "error" || x.status === "reading" ? "Retry" : x.status === "photos" ? "Read" : "Scores"}</button></div>`).join("")}</div>` : ""}</div>`;
   }
@@ -2004,6 +2097,7 @@ async function syncNow(manual){
       setSyncCfg(Object.assign(cfg, { rev: newRev, snap: hashesOf(S), lastOk: Date.now(), joined: true }));
       if (before !== JSON.stringify(S) && !document.activeElement.matches("input,textarea,select")) render();
       if (manual) toast("Synced with home server");
+      syncScans();
       break;
     }
   } catch(e){
@@ -2022,7 +2116,9 @@ function syncStatusText(){
   if (!c.url) return "Not connected. Data is only on this device.";
   if (syncState.busy) return "Syncing…";
   if (syncState.error) return "⚠️ " + syncState.error;
-  return c.lastOk ? "✓ Synced " + ago(c.lastOk) : "Not synced yet.";
+  const photos = scanSync.error ? ` Photos: ⚠️ ${scanSync.error}` : scanSync.waiting ? ` Photos: ${scanSync.waiting} scan${scanSync.waiting === 1 ? "" : "s"} waiting to back up.`
+    : scanSync.total ? " Photos backed up." : "";
+  return (c.lastOk ? "✓ Synced " + ago(c.lastOk) + "." : "Not synced yet.") + photos;
 }
 function showSync(){
   const c = syncCfg(), dot = $("#syncDot"), st = $("#syncStatus");
