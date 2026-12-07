@@ -31,6 +31,10 @@
   }
 }
 *{box-sizing:border-box}
+/* Keep content clear of the iPhone Duo's corner status capsule (reported as a right-side safe area;
+   html.duo-cap supplies it when iOS reports 0 for an installed app). */
+:root{--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+html.duo-cap{--sar:max(env(safe-area-inset-right,0px),80px)}
 html,body{margin:0;padding:0}
 body{
   background:var(--bg); color:var(--ink);
@@ -41,12 +45,13 @@ body{
 header.top{
   position:sticky; top:0; z-index:20;
   background:var(--green); color:#fff;
-  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  padding:calc(10px + env(safe-area-inset-top)) calc(16px + var(--sar)) 10px calc(16px + var(--sal));
 }
 @media (prefers-color-scheme: dark){ header.top{background:#16301f} }
 header.top h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.2px}
 header.top .sub{font-size:13px;opacity:.85}
-main{max-width:900px;margin:0 auto;padding:12px 16px}
+main{max-width:900px;margin:0 auto;padding:12px calc(16px + var(--sar)) 12px calc(16px + var(--sal))}
+@media (min-width:932px){ main{padding-right:max(16px,var(--sar));padding-left:max(16px,var(--sal))} }
 nav.tabs{
   position:fixed;left:0;right:0;bottom:0;z-index:30;
   display:flex;background:var(--card);border-top:1px solid var(--line);
@@ -170,7 +175,7 @@ button.pill{line-height:1.4;min-height:0}
 .photoview .pvrm{display:block;margin:-2px auto 14px}
 .savedscan{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
 .photoview{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
-.photoview .pvbar{padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:var(--card);border-bottom:1px solid var(--line)}
+.photoview .pvbar{padding:calc(10px + env(safe-area-inset-top)) calc(12px + var(--sar)) 10px calc(12px + var(--sal));background:var(--card);border-bottom:1px solid var(--line)}
 .photoview .pvbody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 0 calc(16px + env(safe-area-inset-bottom))}
 .photoview .pvbody img{display:block;width:100%;height:auto;margin:0 auto 8px}
 .photoview .pvbody img.zoom{width:250%;max-width:none}
@@ -201,6 +206,28 @@ button.pill{line-height:1.4;min-height:0}
 <input type="file" id="scanFile" accept="image/*" multiple class="hidden">
 <input type="file" id="camFile" accept="image/*" capture="environment" class="hidden">
 
+<script>
+/* iPhone Duo: in an installed (home screen) app iOS can report 0 for the status capsule's safe area.
+   Detect the Duo (an iPhone with a screen wider than any regular iPhone) and reserve the space. */
+(function(){
+  function check(){
+    try {
+      var standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+      var duo = /iPhone/.test(navigator.userAgent) && Math.min(screen.width, screen.height) > 445;
+      var on = false;
+      if (duo && standalone){
+        var p = document.createElement("div");
+        p.style.cssText = "position:absolute;visibility:hidden;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)";
+        document.documentElement.appendChild(p);
+        var cs = getComputedStyle(p); on = (parseFloat(cs.paddingRight) || 0) < 1 && (parseFloat(cs.paddingLeft) || 0) < 1;
+        p.remove();
+      }
+      document.documentElement.classList.toggle("duo-cap", on);
+    } catch(e){}
+  }
+  check(); addEventListener("resize", function(){ setTimeout(check, 150); });
+})();
+</script>
 <script>
 "use strict";
 /* ============ Storage ============ */
