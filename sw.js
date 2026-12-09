@@ -1,5 +1,5 @@
 // Offline cache for Castle High Golf scoring. Bump VERSION when files change.
-const VERSION = "ch-golf-v18";
+const VERSION = "ch-golf-v19";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "vendor/anthropic-sdk-1.8.0.js", "handicap.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

@@ -247,7 +247,32 @@ const OLD_COURSE_NAMES = {
   "Coral Creek Golf Course": "Coral Creek GC"
 };
 /* ---- Data from "Castle High Golf - Scoring Sheet 2026" ---- */
-const SEED_VERSION = 2;
+const SEED_VERSION = 3;
+/* White tees, men's rating/slope, par and stroke index (from the club's scorecards, Dec 2026) */
+const SEED_COURSE_DATA = {
+  "Royal Kunia CC":   { tees: "White", rating: 69.5, slope: 128, par: [5,4,4,4,3,4,4,3,5, 5,4,4,3,4,4,4,3,5], si: [15,1,11,7,13,5,9,17,3, 12,6,8,16,10,2,4,18,14] },
+  "Mililani GC":      { tees: "White", rating: 69.1, slope: 119, par: [4,4,3,5,4,4,3,5,4, 4,4,3,4,4,3,5,4,5], si: [7,17,13,9,5,1,15,11,3, 8,14,16,6,4,18,10,2,12] },
+  "360 Ewa Beach CC": { tees: "White", rating: 69.1, slope: 130, par: [4,4,4,5,4,3,4,3,5, 5,4,4,3,4,4,3,5,4], si: [11,7,9,3,1,15,13,17,5, 4,12,14,16,6,10,18,2,8] },
+  "Hawaii Kai GC":    { tees: "White", rating: 71.0, slope: 127, par: [4,4,5,4,3,4,4,3,5, 3,5,4,4,5,4,4,3,4], si: [11,13,5,9,17,7,1,15,3, 18,12,8,4,2,14,6,16,10] },
+  "Coral Creek GC":   { tees: "White", rating: 69.1, slope: 124, par: [5,3,4,4,5,3,4,4,4, 4,4,4,3,5,3,4,4,5], si: [13,17,7,15,3,11,1,9,5, 4,18,12,6,2,8,14,16,10] }
+};
+/* Handicap indexes from the Squabbit export, used as starting indexes */
+const SEED_START_INDEX = {
+  "Aron Kubo": "13.3", "Bill Shigetani": "18.0", "Chris Craft": "14.7", "Don Kozomo": "16.4", "Ford Chinen": "25.2",
+  "Francis Chun": "18.9", "Greg Ambrosius": "29.5", "Gregory Kiemnec": "22.6", "Ken Yonemura": "22.6", "Les Pereira": "24.8",
+  "Matt Shigetani": "12.8", "Randy Shimotsu": "27.9", "Russel Moratin": "14.2", "Ryan Shigetani": "17.2", "Ted Tabadero": "27.1", "Ward Kubo": "13.0"
+};
+function applyHandicapSeed(){
+  S.courses.forEach(c => {
+    const d = SEED_COURSE_DATA[c.name]; if (!d) return;
+    if (!c.tees) c.tees = d.tees;
+    if (!(Number(c.rating) > 0)) c.rating = d.rating;
+    if (!(Number(c.slope) > 0)) c.slope = d.slope;
+    if (!Array.isArray(c.par) || c.par.length !== 18) c.par = d.par.slice();
+    if (!Array.isArray(c.si) || c.si.length !== 18) c.si = d.si.slice();
+  });
+  S.players.forEach(p => { const v = SEED_START_INDEX[p.name]; if (v && !p.startIndex) p.startIndex = v; });
+}
 const SEED_ROSTER = [
   ["Aron Kubo","Member",1],["Bill Shigetani","Member",1],["Chris Craft","Member",1],["Don Kozomo","Member",1],
   ["Ford Chinen","Member",1],["Francis Chun","Member",1],["Greg Ambrosius","Member",1],["Les Pereira","Member",1],
@@ -310,6 +335,11 @@ function migrateAndSeed(){
     S.seedVersion = 2;
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
   }
+  if ((S.seedVersion || 0) >= 2 && (S.seedVersion || 0) < 3){
+    applyHandicapSeed();
+    S.seedVersion = 3;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
+  }
   if ((S.seedVersion || 0) >= SEED_VERSION) return;
   const byName = n => S.players.find(p => p.name.toLowerCase() === n.toLowerCase());
   SEED_ROSTER.forEach(([name, type, active]) => {
@@ -334,6 +364,7 @@ function migrateAndSeed(){
     if (sr.finished) r.finishedAt = Date.now(); else S.currentRoundId = r.id;
     S.rounds.push(r);
   });
+  applyHandicapSeed();
   S.seedVersion = SEED_VERSION;
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
 }
