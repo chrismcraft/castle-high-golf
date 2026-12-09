@@ -228,6 +228,7 @@ button.pill{line-height:1.4;min-height:0}
   check(); addEventListener("resize", function(){ setTimeout(check, 150); });
 })();
 </script>
+<script src="handicap.js"></script>
 <script>
 "use strict";
 /* ============ Storage ============ */
@@ -337,6 +338,7 @@ function migrateAndSeed(){
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
 }
 function save(){
+  hcpChanged();
   try { stampChanges(); } catch(e){}
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch(e){ toast("Could not save — storage full or blocked"); }
@@ -394,6 +396,41 @@ function prevCarry(date){
 const playerById = id => S.players.find(p => p.id === id);
 const roundById = id => S.rounds.find(r => r.id === id);
 const courseOf = r => S.courses.find(c => c.name === r.course) || { name: r.course, par3s: r.par3s || [] };
+
+/* ============ Handicaps (WHS, club rounds only; maths in handicap.js) ============ */
+const parseIndex = v => { const n = parseHcp(v); return n == null ? null : Math.round(n * 10) / 10; };   // "+1.2" → −1.2
+const indexLabel = i => i == null ? "—" : (i < 0 ? "+" + (-i).toFixed(1) : i.toFixed(1));
+/* A member's finished club rounds with a real gross (imported net-only rounds can't be used) */
+function playerRounds(p, beforeDate){
+  const out = [];
+  S.rounds.forEach(r => {
+    if (!r.finishedAt || r.id === S.currentRoundId) return;
+    if (beforeDate && r.date >= beforeDate) return;
+    const e = r.entries.find(x => x.playerId === p.id);
+    if (!e || isGuest(e)) return;
+    const g = parseGross(e.gross);
+    if (g == null) return;
+    out.push({ date: r.date, course: r.course, gross: g, holes: Array.isArray(e.holes) ? e.holes : null, roundId: r.id });
+  });
+  return out;
+}
+var _hcpCache = new Map(), _hcpV = 0;
+function hcpInfo(p, beforeDate){
+  const key = p.id + "|" + (beforeDate || "") + "|" + (p.startIndex || "") + "|" + _hcpV;
+  if (_hcpCache.has(key)) return _hcpCache.get(key);
+  const h = WHS.history(playerRounds(p, beforeDate), S.courses, parseIndex(p.startIndex));
+  _hcpCache.set(key, h);
+  return h;
+}
+function hcpChanged(){ _hcpV++; if (_hcpCache) _hcpCache.clear(); }
+/* Course handicap for a member at a course on a date (from rounds before that date), or null */
+function autoCourseHcp(p, courseName, date){
+  if (!p || playerIsGuest(p)) return null;
+  const c = S.courses.find(x => x.name === courseName);
+  if (!WHS.courseReady(c)) return null;
+  const h = hcpInfo(p, date);
+  return h.index == null ? null : WHS.courseHandicap(h.index, c);
+}
 
 /* ============ Scoring (Castle High rules) ============ */
 function computeResults(r){
@@ -775,7 +812,7 @@ function renderScores(r){
   ${renderScanCard(r)}
   <div class="card">
     <h2>Gross scores &amp; course handicaps</h2>
-    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Course HCP = the course handicap from Squabbit for this course and tees. Guests don't need one. Use “+2” for a plus handicap.</p>
+    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Course HCP is filled in from each member's handicap index once the course has a rating and slope (Settings); you can still change it. Guests don't need one. Use “+2” for a plus handicap.</p>
     <table class="scoretbl">
       <thead><tr><th>Player</th><th class="num">Gross</th><th class="num">Course HCP</th><th class="num">Net</th></tr></thead>
       <tbody>
@@ -1142,9 +1179,54 @@ function renderLeaderboardSeason(year){
 }
 
 /* ---------- Players tab ---------- */
+function renderHandicaps(){
+  const nx = nextScheduled();
+  const nc = nx ? S.courses.find(c => c.name === nx.course) : null;
+  const ready = S.courses.filter(c => WHS.courseReady(c)).length;
+  const rows = S.players.filter(p => !p.archived && !playerIsGuest(p)).map(p => {
+    const h = hcpInfo(p);
+    return { p, h, ch: h.index != null && WHS.courseReady(nc) ? WHS.courseHandicap(h.index, nc) : null };
+  }).sort((a, b) => (a.h.index == null) - (b.h.index == null) || (a.h.index ?? 0) - (b.h.index ?? 0) || a.p.name.localeCompare(b.p.name));
+  if (ui.hcpPlayerId){
+    const p = playerById(ui.hcpPlayerId);
+    if (p) return renderHcpDetail(p, nc);
+  }
+  return `
+  <div class="card">
+    <h2>Handicaps</h2>
+    <p class="small muted" style="margin:0 0 8px">World Handicap System index from club rounds: the best 8 of the last 20 score differentials (fewer while a member has under 20 rounds; 3 needed). A starting index, for example from Squabbit, is used until then.${nx ? ` Course handicaps are for the next event, ${esc(nx.course)} on ${esc(fmtDate(nx.date))}.` : ""}</p>
+    ${ready < S.courses.length ? `<p class="small" style="margin:0 0 8px"><span class="pill warn">Setup</span> ${S.courses.length - ready} of ${S.courses.length} courses still need a rating and slope in Settings → Courses.</p>` : ""}
+    <table><thead><tr><th>Player</th><th class="num">Index</th><th class="num">Rounds</th><th class="num">${nc ? "Course HCP" : ""}</th></tr></thead><tbody>
+    ${rows.map(({ p, h, ch }) => `<tr data-act="hcpDetail" data-id="${p.id}" style="cursor:pointer">
+      <td>${esc(p.name)}</td>
+      <td class="num">${indexLabel(h.index)}${h.index != null && h.provisional ? ` <span class="small muted">start</span>` : ""}</td>
+      <td class="num">${h.rounds}</td>
+      <td class="num">${nc ? (ch == null ? "—" : hcpLabel(ch)) : ""}</td></tr>`).join("")}
+    </tbody></table>
+    <p class="small muted" style="margin:8px 0 0">Tap a player to see the rounds behind their index. Set a starting index with Edit on the roster below.</p>
+  </div>`;
+}
+function renderHcpDetail(p, nc){
+  const h = hcpInfo(p);
+  const rows = [...h.rows].reverse();
+  return `
+  <div class="card">
+    <div class="row"><button class="btn sm" data-act="hcpBack">‹ Back</button><h2 class="grow" style="margin:0">${esc(p.name)}</h2></div>
+    <p style="margin:10px 0 4px">Index <b>${indexLabel(h.index)}</b>${h.provisional ? (h.index != null ? " (starting index)" : "") : ` from ${h.rounds} club round${h.rounds === 1 ? "" : "s"}`}${nc && h.index != null && WHS.courseReady(nc) ? ` · course HCP ${hcpLabel(WHS.courseHandicap(h.index, nc))} at ${esc(nc.name)}` : ""}</p>
+    ${h.rounds < 3 ? `<p class="small muted" style="margin:0 0 8px">${3 - h.rounds} more round${3 - h.rounds === 1 ? "" : "s"} with a gross score needed for an index from club rounds.</p>` : ""}
+    ${rows.length ? `<table style="margin-top:8px"><thead><tr><th>Date</th><th>Course</th><th class="num">Gross</th><th class="num">Adj.</th><th class="num">Diff.</th></tr></thead><tbody>
+    ${rows.map(x => x.skipped ? `<tr class="muted"><td>${esc(x.date.slice(5))}</td><td>${esc(x.course)}</td><td class="num">${x.gross}</td><td colspan="2" class="small">${esc(x.skipped)}</td></tr>`
+      : `<tr${x.counted ? ` style="font-weight:600"` : x.inWindow ? "" : ` class="muted"`}><td>${esc(x.date.slice(5))}</td><td>${esc(x.course)}</td><td class="num">${x.gross}</td><td class="num">${x.ags}${x.capped ? "*" : ""}</td><td class="num">${x.diff.toFixed(1)}${x.counted ? " ✓" : ""}</td></tr>`).join("")}
+    </tbody></table>
+    <p class="small muted" style="margin:8px 0 0">✓ = counts toward the index. Adj. = gross with each hole capped at net double bogey (* = a hole was capped). Rounds entered as a total without hole scores use the gross as is.</p>`
+    : `<div class="empty">No finished club rounds with a gross score yet.</div>`}
+  </div>`;
+}
 function renderPlayers(){
   const ps = [...S.players].sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || a.name.localeCompare(b.name));
+  if (ui.hcpPlayerId) return renderHandicaps();
   return `
+  ${renderHandicaps()}
   <div class="card">
     <h2>Add player</h2>
     <div class="row">
@@ -1153,7 +1235,7 @@ function renderPlayers(){
       <input id="apHcp" placeholder="Course HCP" style="flex:1;max-width:90px">
       <button class="btn primary" data-act="addPlayer">Add</button>
     </div>
-    <p class="small muted" style="margin:6px 0 0">Members pay jackpot + CTP; guests pay CTP only and can't win the jackpot. Handicaps are course handicaps from Squabbit. A member's last course handicap is pre-filled each round; update it there if it changed (it differs by course).</p>
+    <p class="small muted" style="margin:6px 0 0">Members pay jackpot + CTP; guests pay CTP only and can't win the jackpot. Course HCP here is only a fallback for courses that don't have a rating and slope yet; otherwise each round fills it in from the member's index.</p>
   </div>
   <div class="card">
     <h2>Roster (${ps.filter(p => !p.archived).length})</h2>
@@ -1162,6 +1244,7 @@ function renderPlayers(){
         <input id="epName" value="${esc(p.name)}" style="flex:2;min-width:140px">
         <select id="epType" style="flex:1;max-width:120px"><option ${!playerIsGuest(p) ? "selected" : ""}>Member</option><option ${playerIsGuest(p) ? "selected" : ""}>Guest</option></select>
         <input id="epHcp" value="${esc(p.hcp)}" placeholder="Course HCP" style="flex:1;max-width:90px">
+        <input id="epStart" value="${esc(p.startIndex || "")}" placeholder="Start index" title="Starting handicap index, e.g. from Squabbit" inputmode="decimal" style="flex:1;max-width:100px">
         <button class="btn sm primary" data-act="savePlayer" data-id="${p.id}">Save</button>
         <button class="btn sm" data-act="cancelEdit">Cancel</button>
       </li>` : `
@@ -1194,6 +1277,14 @@ function renderSettings(){
         <input data-cf="name" data-i="${i}" value="${esc(c.name)}" style="flex:2;min-width:160px">
         <input data-cf="par3s" data-i="${i}" value="${c.par3s.join(", ")}" style="flex:1;min-width:110px" placeholder="5, 8, 13, 17">
         <button class="btn sm danger" data-act="delCourse" data-i="${i}">✕</button>
+        <div style="flex-basis:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+          <div><label class="f">Tees</label><input data-cf="tees" data-i="${i}" value="${esc(c.tees || "")}" placeholder="White"></div>
+          <div><label class="f">Rating</label><input inputmode="decimal" data-cf="rating" data-i="${i}" value="${esc(c.rating ?? "")}" placeholder="70.1"></div>
+          <div><label class="f">Slope</label><input inputmode="numeric" data-cf="slope" data-i="${i}" value="${esc(c.slope ?? "")}" placeholder="121"></div>
+        </div>
+        <div style="flex-basis:100%"><label class="f">Par, holes 1–18</label><input inputmode="numeric" data-cf="par" data-i="${i}" value="${esc((c.par || []).join(" "))}" placeholder="4 5 3 4 4 …"></div>
+        <div style="flex-basis:100%"><label class="f">Stroke index, holes 1–18</label><input inputmode="numeric" data-cf="si" data-i="${i}" value="${esc((c.si || []).join(" "))}" placeholder="7 3 15 1 …"></div>
+        <div class="small ${WHS.courseReady(c) ? "muted" : ""}" style="flex-basis:100%">${WHS.courseReady(c) ? (WHS.hasHoleData(c) ? "✓ Ready for handicaps" : "✓ Ready for handicaps. Add par and stroke index per hole to cap blow-up holes at net double bogey.") : "Add rating and slope for the tees you play to use this course for handicaps."}</div>
       </li>`).join("")}
     </ul>
     <button class="btn" data-act="addCourse" style="margin-top:8px">Add course</button>
@@ -1270,7 +1361,7 @@ function startRound(ev){
   if (copy){
     last.entries.forEach(le => {
       const p = playerById(le.playerId);
-      if (p && !p.archived) r.entries.push(newEntry(p));
+      if (p && !p.archived) r.entries.push(newEntry(p, r));
     });
   }
   S.rounds.push(r);
@@ -1280,7 +1371,19 @@ function startRound(ev){
   ui.tab = "round";
   save(); render(); window.scrollTo(0, 0);
 }
-function newEntry(p){ return { playerId: p.id, name: p.name, guest: playerIsGuest(p), hcp: playerIsGuest(p) ? "" : (p.hcp ?? ""), paidBuyIn: false, green: "unpaid", gross: "" }; }
+function newEntry(p, r){
+  const auto = r ? autoCourseHcp(p, r.course, r.date) : null;
+  return { playerId: p.id, name: p.name, guest: playerIsGuest(p), hcp: playerIsGuest(p) ? "" : (auto != null ? hcpLabel(auto) : (p.hcp ?? "")), hcpAuto: auto != null || undefined, paidBuyIn: false, green: "unpaid", gross: "" };
+}
+/* Refresh the course handicaps that were filled in automatically (course changed, index changed) */
+function refreshAutoHcp(r){
+  if (!r || r.finishedAt) return;
+  r.entries.forEach(e => {
+    if (!e.hcpAuto && e.hcp) return;
+    const a = autoCourseHcp(playerById(e.playerId), r.course, r.date);
+    if (a != null){ e.hcp = hcpLabel(a); e.hcpAuto = true; }
+  });
+}
 
 document.addEventListener("click", ev => {
   const tabBtn = ev.target.closest("#tabs button");
@@ -1303,7 +1406,7 @@ document.addEventListener("click", ev => {
         if ((e.gross || e.paidBuyIn || e.green !== "unpaid") && !confirm(`Remove ${e.name} from this round? Their payment and score info will be cleared.`)) return;
         r.entries.splice(i, 1);
         Object.keys(r.ctp).forEach(h => { if (r.ctp[h] === id) r.ctp[h] = ""; });
-      } else r.entries.push(newEntry(playerById(id)));
+      } else r.entries.push(newEntry(playerById(id), r));
       save(); render(); break;
     }
     case "addPlayerToRound": {
@@ -1311,7 +1414,7 @@ document.addEventListener("click", ev => {
       let p = S.players.find(x => x.name.toLowerCase() === name.toLowerCase());
       if (!p){ p = { id: uid(), name, type: $("#npType").value, hcp: "" }; S.players.push(p); }
       else p.archived = false;
-      if (!r.entries.some(e => e.playerId === p.id)) r.entries.push(newEntry(p));
+      if (!r.entries.some(e => e.playerId === p.id)) r.entries.push(newEntry(p, r));
       save(); render(); setTimeout(() => $("#npName") && $("#npName").focus(), 0); break;
     }
     case "buyin": { const e = r.entries.find(x => x.playerId === id); e.paidBuyIn = b.dataset.v === "1"; save(); render(); break; }
@@ -1375,11 +1478,17 @@ document.addEventListener("click", ev => {
     case "savePlayer": {
       const p = playerById(id); const name = $("#epName").value.trim(); if (!name) return;
       p.name = name; p.hcp = $("#epHcp").value.trim(); p.type = $("#epType").value;
+      const si = $("#epStart").value.trim();
+      if (si && parseIndex(si) == null) return toast("Starting index should be a number like 12.4 or +1.2");
+      p.startIndex = si; hcpChanged();
       // keep the in-progress round in sync
       const cr = roundById(S.currentRoundId);
       if (cr) cr.entries.forEach(e => { if (e.playerId === id){ e.name = name; e.guest = p.type === "Guest"; if (!e.guest && !e.hcp) e.hcp = p.hcp; } });
+      refreshAutoHcp(cr);
       ui.editPlayerId = null; save(); render(); break;
     }
+    case "hcpDetail": ui.hcpPlayerId = id; render(); window.scrollTo(0, 0); break;
+    case "hcpBack": ui.hcpPlayerId = null; render(); break;
     case "archivePlayer": { const p = playerById(id); p.archived = !p.archived; save(); render(); break; }
     case "addCourse": S.courses.push({ name: "New course", par3s: [] }); save(); render(); break;
     case "delCourse": {
@@ -1442,7 +1551,7 @@ document.addEventListener("input", ev => {
     const e = r.entries.find(x => x.playerId === t.dataset.id);
     e[t.dataset.ef] = t.value.trim();
     if (t.dataset.ef === "gross"){ e.grossOnly = null; e.netOnly = null; e.holes = null; }
-    if (t.dataset.ef === "hcp"){ rememberHcp(e); e.netOnly = null; }
+    if (t.dataset.ef === "hcp"){ rememberHcp(e); e.netOnly = null; e.hcpAuto = false; }
     const n = isGuest(e) ? null : netOf(e);
     $("#net-" + e.playerId).textContent = n != null ? n : "—";
     save();
@@ -1461,14 +1570,19 @@ document.addEventListener("input", ev => {
     if (t.dataset.cf === "name"){
       const old = c.name; c.name = t.value;
       S.rounds.forEach(r => { if (r.course === old) r.course = c.name; });
-    } else c.par3s = t.value.split(/[^0-9]+/).map(Number).filter(n => n >= 1 && n <= 27);
+    } else if (t.dataset.cf === "par3s") c.par3s = t.value.split(/[^0-9]+/).map(Number).filter(n => n >= 1 && n <= 27);
+    else if (t.dataset.cf === "tees") c.tees = t.value.trim();
+    else if (t.dataset.cf === "rating"){ const v = parseFloat(t.value); c.rating = isNaN(v) ? "" : v; }
+    else if (t.dataset.cf === "slope"){ const v = parseInt(t.value, 10); c.slope = isNaN(v) ? "" : v; }
+    else if (t.dataset.cf === "par" || t.dataset.cf === "si") c[t.dataset.cf] = t.value.split(/[^0-9]+/).filter(Boolean).map(Number);
+    if (t.dataset.cf !== "name" && t.dataset.cf !== "par3s"){ hcpChanged(); refreshAutoHcp(roundById(S.currentRoundId)); }
     save();
   }
 });
 document.addEventListener("change", ev => {
   const t = ev.target;
   const r = activeRound();
-  if (t.dataset.rf === "course"){ r.course = t.value; r.ctp = {}; save(); render(); }
+  if (t.dataset.rf === "course"){ r.course = t.value; r.ctp = {}; refreshAutoHcp(r); save(); render(); }
   else if (t.dataset.rf === "ctpCarryIn"){ r.ctpCarryIn = Number(t.value) || 0; save(); render(); }
   else if (t.dataset.rf === "potLunch"){ const n = potLunch({ potLunch: t.value }); r.potLunch = n || ""; save(); render(); if (n) toast(`Lunch ${money(n)} from the house pot`); }
   else if (t.dataset.schf && t.dataset.schf !== "teeTime"){ S.schedule[+t.dataset.i][t.dataset.schf] = t.value; save(); render(); }
@@ -1985,7 +2099,7 @@ function applyScan(){
   if (blank.length && !confirm(`${blank.map(x => x.name).join(", ")} ${blank.length === 1 ? "has" : "have"} blank holes. Use the scores anyway?`)) return;
   used.forEach(row => {
     let e = r.entries.find(x => x.playerId === row.target);
-    if (!e){ const p = playerById(row.target); if (!p) return; e = newEntry(p); r.entries.push(e); }
+    if (!e){ const p = playerById(row.target); if (!p) return; e = newEntry(p, r); r.entries.push(e); }
     e.holes = row.holes.slice();
     if (scan.id) e.scanId = scan.id;
     e.gross = String(scanGross(row)); e.grossOnly = null; e.netOnly = null;
