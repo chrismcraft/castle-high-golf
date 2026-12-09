@@ -260,11 +260,12 @@ def portal_view(data):
     for e in events:
         if not e["played"]:
             lst = sign.get(e["date"], [])
-            e["signedUp"] = [{"name": x["name"], "tee": x.get("tee")} for x in current_list(lst)]
-            latest = {}
-            for x in lst:
-                latest[x.get("key")] = x
+            e["signedUp"] = [{"name": x["name"], "tee": x.get("tee"), "guest": bool(x.get("guest"))} for x in current_list(lst)]
+            latest = latest_by_key(lst)
+            e["pending"] = [{"name": x["name"], "key": x.get("key"), "referredBy": x.get("referredBy"), "tee": x.get("tee")}
+                            for x in latest.values() if x.get("status") == "pending"]
             e["declined"] = [x["name"] for x in latest.values() if x.get("status") == "out"]
+            e["notApproved"] = [x["name"] for x in latest.values() if x.get("status") == "declined"]
             tees, _ = tee_names(data, e["course"])
             e["tees"] = tees
     return {"today": today(), "settings": {"defaultTee": st.get("defaultTee") or "White", "signupCloseDays": st.get("signupCloseDays", 3)},
@@ -319,6 +320,40 @@ def write_signups(all_):
     tmp = SIGNUPS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(all_, indent=1), "utf-8")
     os.replace(tmp, SIGNUPS_FILE)
+
+
+def members(data):
+    return [p for p in data.get("players") or [] if is_member(p)]
+
+
+def is_member(p):
+    return isinstance(p, dict) and bool(p.get("name")) and not p.get("archived") and p.get("type", "Member") != "Guest"
+
+
+def latest_by_key(entries):
+    out = {}
+    for e in entries:
+        out[e.get("key")] = e
+    return out
+
+
+def decide_guest(date, key, approve, by):
+    """Approve or decline a guest's pending request. Returns the guest's name, or None if nothing is pending."""
+    with SIGNUP_LOCK:
+        all_ = read_signups()
+        entries = all_.get(date) or []
+        last = latest_by_key(entries).get(str(key or "").lower())
+        if not last or last.get("status") != "pending":
+            return None
+        entries.append(dict(last, id=uuid.uuid4().hex[:10], status="in" if approve else "declined",
+                            approvedBy=by if approve else None, decidedBy=by, at=datetime.now(timezone.utc).isoformat()))
+        write_signups(all_)
+    print(f"{datetime.now(timezone.utc).isoformat()} guest {'approved' if approve else 'declined'}: {last['name']} for {date} by {by}", flush=True)
+    return last["name"]
+
+
+def pending_list(entries):
+    return [e for e in latest_by_key(entries).values() if e.get("status") == "pending"]
 
 
 def current_list(entries):
@@ -412,6 +447,8 @@ class PublicHandler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.path.split("?")[0].rstrip("/").endswith("/api/host"):
+            return self._host_post()
         if not self.path.split("?")[0].rstrip("/").endswith("/api/signup"):
             return self._send(404, {"error": "not found"})
         if not rate_ok(self._ip()):
@@ -441,6 +478,19 @@ class PublicHandler(BaseHTTPRequestHandler):
         key = name.lower()
         player = next((p for p in data.get("players") or [] if isinstance(p, dict)
                        and str(p.get("name", "")).strip().lower() == key), None)
+        guest = bool(body.get("guest"))
+        referred = None
+        if guest:
+            if is_member(player):
+                return self._send(400, {"error": f"{player['name']} is a member; pick your name from the list instead"})
+            ref = str(body.get("referredBy") or "").strip().lower()
+            referred = next((p["name"] for p in members(data) if p["name"].strip().lower() == ref), None)
+            if not referred:
+                return self._send(400, {"error": "please choose the member who invited you"})
+            if status == "in":
+                status = "pending"      # a guest plays only once a host approves
+        elif not is_member(player):
+            return self._send(400, {"error": "pick your name from the list, or sign up as a guest"})
         tees, default = tee_names(data, ev["course"])
         tee = body.get("tee") if body.get("tee") in tees else ((player or {}).get("tee") or default)
         with SIGNUP_LOCK:
@@ -448,12 +498,46 @@ class PublicHandler(BaseHTTPRequestHandler):
             entries = all_.setdefault(ev["date"], [])
             if len(entries) >= 300:
                 return self._send(409, {"error": "sign-up list is full"})
-            entries.append({"id": uuid.uuid4().hex[:10], "key": key, "name": player["name"] if player else name,
-                            "playerId": player.get("id") if player else None, "status": status, "tee": tee,
-                            "at": datetime.now(timezone.utc).isoformat()})
+            entry = {"id": uuid.uuid4().hex[:10], "key": key, "name": player["name"] if player else name,
+                     "playerId": player.get("id") if player else None, "status": status, "tee": tee,
+                     "at": datetime.now(timezone.utc).isoformat()}
+            if guest:
+                entry.update(guest=True, referredBy=referred)
+                last = latest_by_key(entries).get(key)
+                if status == "pending" and last and last.get("status") == "in" and last.get("guest"):
+                    entry["status"] = "in"          # already approved: a tee change doesn't need approving again
+                    entry["approvedBy"] = last.get("approvedBy")
+            entries.append(entry)
             write_signups(all_)
         print(f"{datetime.now(timezone.utc).isoformat()} sign-up {status}: {name} for {ev['date']}", flush=True)
         self._send(200, portal_view(data) if body.get("portal") else self._event_view(data))
+
+    def _host_post(self):
+        """Hosts approving guests on the players' site: {code, pin, date?, key?, approve?}. Without a date it only checks the PIN."""
+        if not rate_ok(self._ip(), limit=60):
+            return self._send(429, {"error": "too many tries, try again later"})
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0 or length > 2048:
+            return self._send(413, {"error": "too large"})
+        try:
+            body = json.loads(self.rfile.read(length))
+        except json.JSONDecodeError:
+            return self._send(400, {"error": "bad JSON"})
+        if not isinstance(body, dict):
+            return self._send(400, {"error": "bad request"})
+        data = club_data()
+        code, _ = signup_config(data)
+        if not code or not hmac.compare_digest(str(body.get("code", "")).strip().lower().encode(), code.lower().encode()):
+            return self._send(401, {"error": "wrong club code"})
+        pin = str((data.get("settings") or {}).get("hostPin") or "").strip()
+        if len(pin) < 4:
+            return self._send(403, {"error": "host approvals aren't turned on yet (no host PIN set in the app)"})
+        if not hmac.compare_digest(str(body.get("pin", "")).strip().encode(), pin.encode()):
+            return self._send(403, {"error": "wrong host PIN"})
+        if body.get("date"):
+            if not decide_guest(str(body["date"]), body.get("key"), bool(body.get("approve")), "host"):
+                return self._send(409, {"error": "that request was already handled"})
+        self._send(200, portal_view(data))
 
     def log_message(self, fmt, *args):
         pass
@@ -467,7 +551,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin and origin in ORIGINS:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Methods", "GET, PUT, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
             self.send_header("Access-Control-Allow-Private-Network", "true")
             self.send_header("Access-Control-Max-Age", "600")
@@ -559,6 +643,7 @@ class Handler(BaseHTTPRequestHandler):
             with SIGNUP_LOCK:
                 all_ = read_signups()
             return self._send(200, {"signups": {d: current_list(v) for d, v in all_.items()},
+                                    "pending": {d: pending_list(v) for d, v in all_.items()},
                                     "withdrawn": {d: [e["name"] for e in v if e.get("status") == "out"] for d, v in all_.items()}})
         if r != "state":
             return self._send(404, {"error": "not found"})
@@ -567,6 +652,26 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             st = read_state()
         self._send(200, st)
+
+    def do_POST(self):
+        """The admin (scoring app) approving or declining a guest: {date, key, approve: true/false}"""
+        if not self.path.split("?")[0].rstrip("/").endswith("/api/signups/decision"):
+            return self._send(404, {"error": "not found"})
+        if not self._authorized():
+            return self._send(401, {"error": "wrong sync password"})
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0 or length > 2048:
+            return self._send(413, {"error": "too large"})
+        try:
+            body = json.loads(self.rfile.read(length))
+        except json.JSONDecodeError:
+            return self._send(400, {"error": "bad JSON"})
+        if not isinstance(body, dict):
+            return self._send(400, {"error": "bad request"})
+        name = decide_guest(str(body.get("date") or ""), body.get("key"), bool(body.get("approve")), "admin")
+        if not name:
+            return self._send(409, {"error": "that request was already handled"})
+        self._send(200, {"ok": True, "name": name})
 
     def do_PUT(self):
         r = self._route()

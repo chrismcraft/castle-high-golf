@@ -34,7 +34,7 @@ The app works out each member's handicap itself, World Handicap System style, fr
 - `handicap.js` holds the maths; `node --test tests/handicap.test.js` checks it.
 
 ## Players' website
-Players get a public website your Mac Mini serves: the full schedule with sign-up or decline for any upcoming event, past results with CTP winnings, and every member's handicap with the rounds behind it and how it's worked out. If you change `handicap.js`, copy it to `server/handicap.js` too (a test checks they match). You set a club code and the address in **Settings → Player sign-up**, then tap **Copy invite** and post it in the group chat. Sign-ups appear on the round's **Field** tab. Setup steps are in `server/README.md`.
+Players get a public website your Mac Mini serves. Members pick their name from the roster; guests ask to play, naming the member who invited them, and a host approves them on the site with the host PIN (or you do, on the Field tab). The site has the full schedule with sign-up or decline for any upcoming event, past results with CTP winnings, and every member's handicap with the rounds behind it and how it's worked out. If you change `handicap.js`, copy it to `server/handicap.js` too (a test checks they match). You set a club code and the address in **Settings → Player sign-up**, then tap **Copy invite** and post it in the group chat. Sign-ups appear on the round's **Field** tab. Setup steps are in `server/README.md`.
 
 ## Data
 History is stored on each device separately (iPhone and iPad don't sync automatically). Use **Settings → Export backup** on one device and **Import backup** on the other to copy data across, and export now and then as a backup.
