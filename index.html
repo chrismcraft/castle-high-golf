@@ -97,6 +97,8 @@ button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .seg button{flex:1;border:0;background:none;padding:8px 10px;border-radius:8px;font-size:14px;color:var(--muted);white-space:nowrap;min-height:36px}
 .seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .subtabs{position:sticky;top:calc(58px + env(safe-area-inset-top));z-index:10;background:var(--bg);padding:6px 0 10px;margin-bottom:2px}
+.teetbl{width:100%;border-collapse:collapse}.teetbl th{font-size:11px;text-align:left;padding:2px}.teetbl td{padding:2px}.teetbl input{padding:6px;min-height:36px;font-size:15px}.teetbl td:first-child input{min-width:70px}
+.teesel{font-size:13px;padding:2px 6px;min-height:0;width:auto;margin-top:4px}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
 .pill.guest{background:var(--blue-soft);color:var(--blue);border-color:transparent}
 .pill.ok{background:var(--green-soft);color:var(--green);border-color:transparent}
@@ -247,7 +249,7 @@ const OLD_COURSE_NAMES = {
   "Coral Creek Golf Course": "Coral Creek GC"
 };
 /* ---- Data from "Castle High Golf - Scoring Sheet 2026" ---- */
-const SEED_VERSION = 3;
+const SEED_VERSION = 4;
 /* White tees, men's rating/slope, par and stroke index (from the club's scorecards, Dec 2026) */
 const SEED_COURSE_DATA = {
   "Royal Kunia CC":   { tees: "White", rating: 69.5, slope: 128, par: [5,4,4,4,3,4,4,3,5, 5,4,4,3,4,4,4,3,5], si: [15,1,11,7,13,5,9,17,3, 12,6,8,16,10,2,4,18,14] },
@@ -262,6 +264,44 @@ const SEED_START_INDEX = {
   "Francis Chun": "18.9", "Greg Ambrosius": "29.5", "Gregory Kiemnec": "22.6", "Ken Yonemura": "22.6", "Les Pereira": "24.8",
   "Matt Shigetani": "12.8", "Randy Shimotsu": "27.9", "Russel Moratin": "14.2", "Ryan Shigetani": "17.2", "Ted Tabadero": "27.1", "Ward Kubo": "13.0"
 };
+/* Every tee at each course: men's (m) and women's (w) rating/slope, from the scorecards (360 Ewa Beach from GolfPass;
+   its women's ratings from Greenskeeper.org, older data to double-check). Hawaii Kai has its own women's stroke index. */
+const SEED_TEE_SETS = {
+  "Royal Kunia CC": [
+    { name: "Black", m: { rating: 73.9, slope: 136 } }, { name: "Blue", m: { rating: 71.4, slope: 132 } },
+    { name: "White", m: { rating: 69.5, slope: 128 }, w: { rating: 75.2, slope: 127 } },
+    { name: "Gold", m: { rating: 64.4, slope: 117 }, w: { rating: 68.7, slope: 113 } }],
+  "Mililani GC": [
+    { name: "Black", m: { rating: 71.8, slope: 125 } }, { name: "Blue", m: { rating: 70.5, slope: 121 } },
+    { name: "White", m: { rating: 69.1, slope: 119 }, w: { rating: 74.5, slope: 128 } },
+    { name: "Red", m: { rating: 64.3, slope: 106 }, w: { rating: 69.5, slope: 117 } },
+    { name: "Gold", m: { rating: 63.1, slope: 97 }, w: { rating: 65.9, slope: 112 } }],
+  "360 Ewa Beach CC": [
+    { name: "Black", m: { rating: 73.1, slope: 137 } }, { name: "Blue", m: { rating: 71.1, slope: 132 } },
+    { name: "White", m: { rating: 69.1, slope: 130 }, w: { rating: 74.5, slope: 133 } },
+    { name: "Gold", m: { rating: 66.6, slope: 121 } },
+    { name: "Red", m: { rating: 64.2, slope: 116 }, w: { rating: 69.0, slope: 119 } }],
+  "Hawaii Kai GC": [
+    { name: "Blue", m: { rating: 71.9, slope: 130 } }, { name: "White", m: { rating: 71.0, slope: 127 } },
+    { name: "Red", m: { rating: 67.6, slope: 117 }, w: { rating: 72.6, slope: 124 } },
+    { name: "Yellow", m: { rating: 65.3, slope: 112 } }],
+  "Coral Creek GC": [
+    { name: "Purple", m: { rating: 73.0, slope: 135 } }, { name: "Blue", m: { rating: 70.8, slope: 131 } },
+    { name: "White", m: { rating: 69.1, slope: 124 }, w: { rating: 75.0, slope: 129 } },
+    { name: "Red", m: { rating: 64.5, slope: 110 }, w: { rating: 69.7, slope: 117 } }]
+};
+const SEED_SI_WOMEN = { "Hawaii Kai GC": [13,11,5,3,15,7,1,17,9, 18,4,2,8,6,14,12,16,10] };
+function applyTeeSeed(){
+  S.courses.forEach(c => {
+    if (!Array.isArray(c.teeSets) || !c.teeSets.length){
+      const seed = SEED_TEE_SETS[c.name];
+      if (seed) c.teeSets = JSON.parse(JSON.stringify(seed));
+      else if (Number(c.rating) > 0) c.teeSets = [{ name: c.tees || "White", m: { rating: c.rating, slope: c.slope } }];
+    }
+    if (!c.siW && SEED_SI_WOMEN[c.name]) c.siW = SEED_SI_WOMEN[c.name].slice();
+  });
+  if (!S.settings.defaultTee) S.settings.defaultTee = "White";
+}
 function applyHandicapSeed(){
   S.courses.forEach(c => {
     const d = SEED_COURSE_DATA[c.name]; if (!d) return;
@@ -306,7 +346,7 @@ const SEED_ROUNDS = [
 function freshState(){
   return {
     version: 1,
-    settings: { jackpotPerMember: 2, ctpPerPlayer: 4, defaultGreenFee: "80", defaultHost: "", signupCode: "", signupCloseDays: 3, signupUrl: "" },
+    settings: { jackpotPerMember: 2, ctpPerPlayer: 4, defaultGreenFee: "80", defaultHost: "", signupCode: "", signupCloseDays: 3, signupUrl: "", defaultTee: "White" },
     schedule: [],
     courses: JSON.parse(JSON.stringify(DEFAULT_COURSES)),
     players: [],
@@ -340,6 +380,11 @@ function migrateAndSeed(){
     S.seedVersion = 3;
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
   }
+  if ((S.seedVersion || 0) >= 3 && (S.seedVersion || 0) < 4){
+    applyTeeSeed();
+    S.seedVersion = 4;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
+  }
   if ((S.seedVersion || 0) >= SEED_VERSION) return;
   const byName = n => S.players.find(p => p.name.toLowerCase() === n.toLowerCase());
   SEED_ROSTER.forEach(([name, type, active]) => {
@@ -365,6 +410,7 @@ function migrateAndSeed(){
     S.rounds.push(r);
   });
   applyHandicapSeed();
+  applyTeeSeed();
   S.seedVersion = SEED_VERSION;
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
 }
@@ -441,7 +487,7 @@ function playerRounds(p, beforeDate){
     if (!e || isGuest(e)) return;
     const g = parseGross(e.gross);
     if (g == null) return;
-    out.push({ date: r.date, course: r.course, gross: g, holes: Array.isArray(e.holes) ? e.holes : null, roundId: r.id });
+    out.push({ date: r.date, course: r.course, tee: e.tee || S.settings.defaultTee || "White", gender: playerGender(p), gross: g, holes: Array.isArray(e.holes) ? e.holes : null, roundId: r.id });
   });
   return out;
 }
@@ -449,16 +495,26 @@ var _hcpCache = new Map(), _hcpV = 0;
 function hcpInfo(p, beforeDate){
   const key = p.id + "|" + (beforeDate || "") + "|" + (p.startIndex || "") + "|" + _hcpV;
   if (_hcpCache.has(key)) return _hcpCache.get(key);
-  const h = WHS.history(playerRounds(p, beforeDate), S.courses, parseIndex(p.startIndex));
+  const h = WHS.history(playerRounds(p, beforeDate), rd => ratedTee(rd.course, rd.tee, rd.gender), parseIndex(p.startIndex));
   _hcpCache.set(key, h);
   return h;
 }
 function hcpChanged(){ _hcpV++; if (_hcpCache) _hcpCache.clear(); }
-/* Course handicap for a member at a course on a date (from rounds before that date), or null */
-function autoCourseHcp(p, courseName, date){
+/* ---- Tees: each player has a gender (men's or women's ratings) and a usual tee; each round entry can pick its own tee ---- */
+const playerGender = p => p && p.gender === "F" ? "F" : "M";
+const defaultTee = () => S.settings.defaultTee || "White";
+const playerTee = p => (p && p.tee) || defaultTee();
+const courseByName = n => S.courses.find(x => x.name === n);
+function ratedTee(courseName, tee, gender){ return WHS.teeCourse(courseByName(courseName), tee || defaultTee(), gender); }
+const courseHasRatings = c => WHS.teeSetsOf(c).length > 0;
+/* All tee names across the courses, for pickers */
+function allTeeNames(){ const out = []; S.courses.forEach(c => WHS.teeSetsOf(c).forEach(t => { if (!out.includes(t.name)) out.push(t.name); })); return out; }
+function entryTee(e){ return e.tee || playerTee(playerById(e.playerId)); }
+/* Course handicap for a member at a course and tee on a date (from rounds before that date), or null */
+function autoCourseHcp(p, courseName, date, tee){
   if (!p || playerIsGuest(p)) return null;
-  const c = S.courses.find(x => x.name === courseName);
-  if (!WHS.courseReady(c)) return null;
+  const c = ratedTee(courseName, tee || playerTee(p), playerGender(p));
+  if (!c) return null;
   const h = hcpInfo(p, date);
   return h.index == null ? null : WHS.courseHandicap(h.index, c);
 }
@@ -762,7 +818,8 @@ async function fetchSignups(date, force){
     const res = await fetch(cfg.url + "/api/signups", { cache: "no-store", headers: { "Authorization": "Bearer " + (cfg.token || "") } });
     if (!res.ok) throw new Error(res.status === 404 ? "update the home server to use sign-ups" : "server said " + res.status);
     const d = await res.json();
-    signupCache[date] = { names: (d.signups[date] || []).map(e => e.name), withdrawn: d.withdrawn[date] || [], at: Date.now() };
+    const list = d.signups[date] || [];
+    signupCache[date] = { names: list.map(e => e.name), tees: Object.fromEntries(list.map(e => [e.name, e.tee || ""])), withdrawn: d.withdrawn[date] || [], at: Date.now() };
   } catch(e){
     signupCache[date] = { names: c ? c.names : null, withdrawn: c ? c.withdrawn : [], at: Date.now(), error: e.message || "can't reach the home server" };
   }
@@ -780,7 +837,7 @@ function renderSignupCard(r, inRound){
   return `
   <div class="card">
     <div class="row"><h2 class="grow" style="margin:0">Signed up online</h2><span class="pill">${c.names.length}</span><button class="btn sm" data-act="refreshSignups">↻</button></div>
-    ${c.names.length ? `<ul class="list" style="margin-top:8px">${rows.map(x => `<li><span class="grow">${esc(x.n)}${!x.p ? ` <span class="pill warn">new</span>` : ""}</span>${x.inField ? `<span class="pill ok">in field</span>` : `<span class="small muted">not added</span>`}</li>`).join("")}</ul>`
+    ${c.names.length ? `<ul class="list" style="margin-top:8px">${rows.map(x => `<li><span class="grow">${esc(x.n)}${!x.p ? ` <span class="pill warn">new</span>` : ""}${c.tees && c.tees[x.n] && c.tees[x.n] !== defaultTee() ? ` <span class="small muted">${esc(c.tees[x.n])}</span>` : ""}</span>${x.inField ? `<span class="pill ok">in field</span>` : `<span class="small muted">not added</span>`}</li>`).join("")}</ul>`
       : `<p class="small muted" style="margin:6px 0 0">Nobody has signed up for ${esc(fmtDate(r.date))} yet.</p>`}
     ${left.length ? `<p class="small" style="margin:8px 0 0"><span class="pill bad">Withdrew</span> ${left.map(e => esc(e.name)).join(", ")} signed up as not playing but ${left.length === 1 ? "is" : "are"} in the field.</p>` : ""}
     ${missing.length ? `<button class="btn primary block" data-act="addSignups" style="margin-top:10px">Add ${missing.length} signed-up player${missing.length === 1 ? "" : "s"} to the field</button>` : ""}
@@ -797,7 +854,7 @@ function renderSetup(r){
   const pickBtn = p => `
       <button class="pick ${inRound.has(p.id) ? "on" : ""} ${q && !p.name.toLowerCase().includes(q) ? "hidden" : ""}" data-act="togglePlayer" data-id="${p.id}" data-name="${esc(p.name.toLowerCase())}">
         <span class="box">${inRound.has(p.id) ? "✓" : ""}</span>
-        <span class="grow">${esc(p.name)}<br><span class="small muted">${playerIsGuest(p) ? "guest" : (() => { const a = autoCourseHcp(p, r.course, r.date); return a != null ? "member · course HCP " + hcpLabel(a) : (p.hcp === "" || p.hcp == null ? "member · no course HCP yet" : "member · course HCP " + esc(p.hcp)); })()}</span></span>
+        <span class="grow">${esc(p.name)}<br><span class="small muted">${playerIsGuest(p) ? "guest" : (() => { const a = autoCourseHcp(p, r.course, r.date, playerTee(p)); return a != null ? "member · course HCP " + hcpLabel(a) : (p.hcp === "" || p.hcp == null ? "member · no course HCP yet" : "member · course HCP " + esc(p.hcp)); })()}</span></span>
       </button>`;
   const mem = shown.filter(p => !playerIsGuest(p)), gst = shown.filter(p => playerIsGuest(p));
   return `
@@ -875,6 +932,15 @@ function renderMoney(r){
   ${hostBox(r, R)}`;
 }
 
+function teePicker(r, e){
+  const c = courseByName(r.course);
+  const g = playerGender(playerById(e.playerId));
+  const names = WHS.teesFor(c, g);
+  if (!names.length) return "";
+  const cur = entryTee(e);
+  const opts = names.includes(cur) ? names : [cur, ...names];
+  return `<br><select class="teesel" data-ef="tee" data-id="${e.playerId}" title="Tee">${opts.map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${g === "F" ? ` <span class="small muted">women's</span>` : ""}${names.includes(cur) ? "" : ` <span class="small" style="color:var(--amber)">not rated</span>`}`;
+}
 function renderScores(r){
   if (!r.entries.length) return `<div class="card empty">Pick players on the Field tab first.</div>`;
   const sorted = [...r.entries].sort((a, b) => a.name.localeCompare(b.name));
@@ -882,14 +948,14 @@ function renderScores(r){
   ${renderScanCard(r)}
   <div class="card">
     <h2>Gross scores &amp; course handicaps</h2>
-    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Course HCP is filled in from each member's handicap index once the course has a rating and slope (Settings); you can still change it. Guests don't need one. Use “+2” for a plus handicap.</p>
+    <p class="small muted" style="margin:0 0 8px">Gross = total of the hole scores (don't trust the totals written on the card). Course HCP is filled in from each member's handicap index and the tee picked under their name (men's or women's ratings from Settings); you can still change it. Guests don't need one. Use “+2” for a plus handicap.</p>
     <table class="scoretbl">
       <thead><tr><th>Player</th><th class="num">Gross</th><th class="num">Course HCP</th><th class="num">Net</th></tr></thead>
       <tbody>
       ${sorted.map(e => {
         const n = isGuest(e) ? null : netOf(e);
         return `<tr>
-          <td>${esc(e.name)} ${isGuest(e) ? `<span class="pill guest">guest</span>` : ""}${e.holes || e.scanId ? ` <button class="pill ok" data-act="scanPhotos" data-id="${esc(e.scanId || "")}" title="Show the scorecard photos">📷</button>` : ""}</td>
+          <td>${esc(e.name)} ${isGuest(e) ? `<span class="pill guest">guest</span>` : ""}${e.holes || e.scanId ? ` <button class="pill ok" data-act="scanPhotos" data-id="${esc(e.scanId || "")}" title="Show the scorecard photos">📷</button>` : ""}${teePicker(r, e)}</td>
           <td class="num"><input inputmode="numeric" pattern="[0-9]*" data-ef="gross" data-id="${e.playerId}" value="${esc(e.gross || (e.grossOnly ?? ""))}" placeholder="—"></td>
           <td class="num">${isGuest(e) ? `<span class="muted">—</span>` : `<input inputmode="text" data-ef="hcp" data-id="${e.playerId}" value="${esc(e.hcp)}" placeholder="CH">`}</td>
           <td class="num"><b id="net-${e.playerId}">${n != null ? n : "—"}</b></td>
@@ -1252,10 +1318,11 @@ function renderLeaderboardSeason(year){
 function renderHandicaps(){
   const nx = nextScheduled();
   const nc = nx ? S.courses.find(c => c.name === nx.course) : null;
-  const ready = S.courses.filter(c => WHS.courseReady(c)).length;
+  const ready = S.courses.filter(courseHasRatings).length;
   const rows = S.players.filter(p => !p.archived && !playerIsGuest(p)).map(p => {
     const h = hcpInfo(p);
-    return { p, h, ch: h.index != null && WHS.courseReady(nc) ? WHS.courseHandicap(h.index, nc) : null };
+    const rc = nc ? ratedTee(nc.name, playerTee(p), playerGender(p)) : null;
+    return { p, h, ch: h.index != null && rc ? WHS.courseHandicap(h.index, rc) : null };
   }).sort((a, b) => (a.h.index == null) - (b.h.index == null) || (a.h.index ?? 0) - (b.h.index ?? 0) || a.p.name.localeCompare(b.p.name));
   if (ui.hcpPlayerId){
     const p = playerById(ui.hcpPlayerId);
@@ -1268,12 +1335,12 @@ function renderHandicaps(){
     ${ready < S.courses.length ? `<p class="small" style="margin:0 0 8px"><span class="pill warn">Setup</span> ${S.courses.length - ready} of ${S.courses.length} courses still need a rating and slope in Settings → Courses.</p>` : ""}
     <table><thead><tr><th>Player</th><th class="num">Index</th><th class="num">Rounds</th><th class="num">${nc ? "Course HCP" : ""}</th></tr></thead><tbody>
     ${rows.map(({ p, h, ch }) => `<tr data-act="hcpDetail" data-id="${p.id}" style="cursor:pointer">
-      <td>${esc(p.name)}</td>
+      <td>${esc(p.name)}${playerTee(p) !== defaultTee() || playerGender(p) === "F" ? `<br><span class="small muted">${esc(playerTee(p))}${playerGender(p) === "F" ? ", women's" : ""}</span>` : ""}</td>
       <td class="num">${indexLabel(h.index)}${h.index != null && h.provisional ? ` <span class="small muted">start</span>` : ""}</td>
       <td class="num">${h.rounds}</td>
       <td class="num">${nc ? (ch == null ? "—" : hcpLabel(ch)) : ""}</td></tr>`).join("")}
     </tbody></table>
-    <p class="small muted" style="margin:8px 0 0">Tap a player to see the rounds behind their index. Set a starting index with Edit on the roster below.</p>
+    <p class="small muted" style="margin:8px 0 0">Course HCP is from each player's usual tee (${esc(defaultTee())} unless shown). Tap a player to see the rounds behind their index. Set a starting index, men's or women's tees and usual tee with Edit on the roster below.</p>
   </div>`;
 }
 function renderHcpDetail(p, nc){
@@ -1282,11 +1349,11 @@ function renderHcpDetail(p, nc){
   return `
   <div class="card">
     <div class="row"><button class="btn sm" data-act="hcpBack">‹ Back</button><h2 class="grow" style="margin:0">${esc(p.name)}</h2></div>
-    <p style="margin:10px 0 4px">Index <b>${indexLabel(h.index)}</b>${h.provisional ? (h.index != null ? " (starting index)" : "") : ` from ${h.rounds} club round${h.rounds === 1 ? "" : "s"}`}${nc && h.index != null && WHS.courseReady(nc) ? ` · course HCP ${hcpLabel(WHS.courseHandicap(h.index, nc))} at ${esc(nc.name)}` : ""}</p>
+    <p style="margin:10px 0 4px">Index <b>${indexLabel(h.index)}</b>${h.provisional ? (h.index != null ? " (starting index)" : "") : ` from ${h.rounds} club round${h.rounds === 1 ? "" : "s"}`}${(() => { const rc = nc && h.index != null ? ratedTee(nc.name, playerTee(p), playerGender(p)) : null; return rc ? ` · course HCP ${hcpLabel(WHS.courseHandicap(h.index, rc))} at ${esc(nc.name)} (${esc(rc.tee)}${playerGender(p) === "F" ? ", women's" : ""})` : ""; })()}</p>
     ${h.rounds < 3 ? `<p class="small muted" style="margin:0 0 8px">${3 - h.rounds} more round${3 - h.rounds === 1 ? "" : "s"} with a gross score needed for an index from club rounds.</p>` : ""}
-    ${rows.length ? `<table style="margin-top:8px"><thead><tr><th>Date</th><th>Course</th><th class="num">Gross</th><th class="num">Adj.</th><th class="num">Diff.</th></tr></thead><tbody>
-    ${rows.map(x => x.skipped ? `<tr class="muted"><td>${esc(x.date.slice(5))}</td><td>${esc(x.course)}</td><td class="num">${x.gross}</td><td colspan="2" class="small">${esc(x.skipped)}</td></tr>`
-      : `<tr${x.counted ? ` style="font-weight:600"` : x.inWindow ? "" : ` class="muted"`}><td>${esc(x.date.slice(5))}</td><td>${esc(x.course)}</td><td class="num">${x.gross}</td><td class="num">${x.ags}${x.capped ? "*" : ""}</td><td class="num">${x.diff.toFixed(1)}${x.counted ? " ✓" : ""}</td></tr>`).join("")}
+    ${rows.length ? `<table style="margin-top:8px"><thead><tr><th>Date</th><th>Course / tee</th><th class="num">Gross</th><th class="num">Adj.</th><th class="num">Diff.</th></tr></thead><tbody>
+    ${rows.map(x => x.skipped ? `<tr class="muted"><td>${esc(x.date.slice(5))}</td><td>${esc(x.course)} <span class="small">${esc(x.tee || "")}</span></td><td class="num">${x.gross}</td><td colspan="2" class="small">${esc(x.skipped)}</td></tr>`
+      : `<tr${x.counted ? ` style="font-weight:600"` : x.inWindow ? "" : ` class="muted"`}><td>${esc(x.date.slice(5))}</td><td>${esc(x.course)} <span class="small muted">${esc(x.tee || "")}</span></td><td class="num">${x.gross}</td><td class="num">${x.ags}${x.capped ? "*" : ""}</td><td class="num">${x.diff.toFixed(1)}${x.counted ? " ✓" : ""}</td></tr>`).join("")}
     </tbody></table>
     <p class="small muted" style="margin:8px 0 0">✓ = counts toward the index. Adj. = gross with each hole capped at net double bogey (* = a hole was capped). Rounds entered as a total without hole scores use the gross as is.</p>`
     : `<div class="empty">No finished club rounds with a gross score yet.</div>`}
@@ -1315,6 +1382,8 @@ function renderPlayers(){
         <select id="epType" style="flex:1;max-width:120px"><option ${!playerIsGuest(p) ? "selected" : ""}>Member</option><option ${playerIsGuest(p) ? "selected" : ""}>Guest</option></select>
         <input id="epHcp" value="${esc(p.hcp)}" placeholder="Course HCP" style="flex:1;max-width:90px">
         <input id="epStart" value="${esc(p.startIndex || "")}" placeholder="Start index" title="Starting handicap index, e.g. from Squabbit" inputmode="decimal" style="flex:1;max-width:100px">
+        <select id="epGender" title="Which ratings to use" style="flex:1;max-width:150px"><option value="M" ${playerGender(p) === "M" ? "selected" : ""}>Men's tees</option><option value="F" ${playerGender(p) === "F" ? "selected" : ""}>Women's tees</option></select>
+        <select id="epTee" title="Usual tee" style="flex:1;max-width:120px">${[...new Set([playerTee(p), ...allTeeNames()])].map(n => `<option ${n === playerTee(p) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
         <button class="btn sm primary" data-act="savePlayer" data-id="${p.id}">Save</button>
         <button class="btn sm" data-act="cancelEdit">Cancel</button>
       </li>` : `
@@ -1347,17 +1416,26 @@ function renderSettings(){
         <input data-cf="name" data-i="${i}" value="${esc(c.name)}" style="flex:2;min-width:160px">
         <input data-cf="par3s" data-i="${i}" value="${c.par3s.join(", ")}" style="flex:1;min-width:110px" placeholder="5, 8, 13, 17">
         <button class="btn sm danger" data-act="delCourse" data-i="${i}">✕</button>
-        <div style="flex-basis:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
-          <div><label class="f">Tees</label><input data-cf="tees" data-i="${i}" value="${esc(c.tees || "")}" placeholder="White"></div>
-          <div><label class="f">Rating</label><input inputmode="decimal" data-cf="rating" data-i="${i}" value="${esc(c.rating ?? "")}" placeholder="70.1"></div>
-          <div><label class="f">Slope</label><input inputmode="numeric" data-cf="slope" data-i="${i}" value="${esc(c.slope ?? "")}" placeholder="121"></div>
+        <div style="flex-basis:100%">
+          <table class="teetbl"><thead><tr><th>Tee</th><th>Men rating</th><th>slope</th><th>Women rating</th><th>slope</th><th></th></tr></thead><tbody>
+          ${(c.teeSets || []).map((t, j) => `<tr>
+            <td><input data-tf="name" data-i="${i}" data-j="${j}" value="${esc(t.name)}"></td>
+            <td><input inputmode="decimal" data-tf="mr" data-i="${i}" data-j="${j}" value="${esc(t.m ? t.m.rating : "")}"></td>
+            <td><input inputmode="numeric" data-tf="ms" data-i="${i}" data-j="${j}" value="${esc(t.m ? t.m.slope : "")}"></td>
+            <td><input inputmode="decimal" data-tf="wr" data-i="${i}" data-j="${j}" value="${esc(t.w ? t.w.rating : "")}"></td>
+            <td><input inputmode="numeric" data-tf="ws" data-i="${i}" data-j="${j}" value="${esc(t.w ? t.w.slope : "")}"></td>
+            <td><button class="btn sm danger" data-act="delTee" data-i="${i}" data-j="${j}">✕</button></td></tr>`).join("")}
+          </tbody></table>
+          <button class="btn sm" data-act="addTee" data-i="${i}" style="margin-top:4px">Add tee</button>
         </div>
         <div style="flex-basis:100%"><label class="f">Par, holes 1–18</label><input inputmode="numeric" data-cf="par" data-i="${i}" value="${esc((c.par || []).join(" "))}" placeholder="4 5 3 4 4 …"></div>
         <div style="flex-basis:100%"><label class="f">Stroke index, holes 1–18</label><input inputmode="numeric" data-cf="si" data-i="${i}" value="${esc((c.si || []).join(" "))}" placeholder="7 3 15 1 …"></div>
-        <div class="small ${WHS.courseReady(c) ? "muted" : ""}" style="flex-basis:100%">${WHS.courseReady(c) ? (WHS.hasHoleData(c) ? "✓ Ready for handicaps" : "✓ Ready for handicaps. Add par and stroke index per hole to cap blow-up holes at net double bogey.") : "Add rating and slope for the tees you play to use this course for handicaps."}</div>
+        <div style="flex-basis:100%"><label class="f">Women's stroke index, holes 1–18 (only if different)</label><input inputmode="numeric" data-cf="siW" data-i="${i}" value="${esc((c.siW || []).join(" "))}" placeholder="Same as men's"></div>
+        <div class="small ${courseHasRatings(c) ? "muted" : ""}" style="flex-basis:100%">${courseHasRatings(c) ? (WHS.hasHoleData(c) ? "✓ Ready for handicaps" : "✓ Ready for handicaps. Add par and stroke index per hole to cap blow-up holes at net double bogey.") : "Add a tee with its rating and slope to use this course for handicaps."}</div>
       </li>`).join("")}
     </ul>
     <button class="btn" data-act="addCourse" style="margin-top:8px">Add course</button>
+    <div style="margin-top:12px;max-width:220px"><label class="f">Default tee for new players</label><input data-sf="defaultTee" value="${esc(defaultTee())}"></div>
   </div>
   <div class="card">
     <h2>Sync with home server</h2>
@@ -1454,15 +1532,16 @@ function startRound(ev){
   save(); render(); window.scrollTo(0, 0);
 }
 function newEntry(p, r){
-  const auto = r ? autoCourseHcp(p, r.course, r.date) : null;
-  return { playerId: p.id, name: p.name, guest: playerIsGuest(p), hcp: playerIsGuest(p) ? "" : (auto != null ? hcpLabel(auto) : (p.hcp ?? "")), hcpAuto: auto != null || undefined, paidBuyIn: false, green: "unpaid", gross: "" };
+  const tee = playerTee(p);
+  const auto = r ? autoCourseHcp(p, r.course, r.date, tee) : null;
+  return { playerId: p.id, name: p.name, tee, guest: playerIsGuest(p), hcp: playerIsGuest(p) ? "" : (auto != null ? hcpLabel(auto) : (p.hcp ?? "")), hcpAuto: auto != null || undefined, paidBuyIn: false, green: "unpaid", gross: "" };
 }
 /* Refresh the course handicaps that were filled in automatically (course changed, index changed) */
 function refreshAutoHcp(r){
   if (!r || r.finishedAt) return;
   r.entries.forEach(e => {
     if (!e.hcpAuto && e.hcp) return;
-    const a = autoCourseHcp(playerById(e.playerId), r.course, r.date);
+    const a = autoCourseHcp(playerById(e.playerId), r.course, r.date, entryTee(e));
     if (a != null){ e.hcp = hcpLabel(a); e.hcpAuto = true; }
   });
 }
@@ -1562,10 +1641,10 @@ document.addEventListener("click", ev => {
       p.name = name; p.hcp = $("#epHcp").value.trim(); p.type = $("#epType").value;
       const si = $("#epStart").value.trim();
       if (si && parseIndex(si) == null) return toast("Starting index should be a number like 12.4 or +1.2");
-      p.startIndex = si; hcpChanged();
+      p.startIndex = si; p.gender = $("#epGender").value; p.tee = $("#epTee").value === defaultTee() ? "" : $("#epTee").value; hcpChanged();
       // keep the in-progress round in sync
       const cr = roundById(S.currentRoundId);
-      if (cr) cr.entries.forEach(e => { if (e.playerId === id){ e.name = name; e.guest = p.type === "Guest"; if (!e.guest && !e.hcp) e.hcp = p.hcp; } });
+      if (cr) cr.entries.forEach(e => { if (e.playerId === id){ e.name = name; e.guest = p.type === "Guest"; if (!e.guest && !e.hcp) e.hcp = p.hcp; if (e.hcpAuto) e.tee = playerTee(p); } });
       refreshAutoHcp(cr);
       ui.editPlayerId = null; save(); render(); break;
     }
@@ -1577,7 +1656,11 @@ document.addEventListener("click", ev => {
         let p = findPlayerByName(n);
         if (!p){ p = { id: uid(), name: n, type: "Guest", hcp: "" }; S.players.push(p); }
         if (p.archived) p.archived = false;
-        if (!r.entries.some(e => e.playerId === p.id)){ r.entries.push(newEntry(p, r)); added++; }
+        if (!r.entries.some(e => e.playerId === p.id)){
+          const e = newEntry(p, r), tee = c.tees && c.tees[n];
+          if (tee && tee !== e.tee){ e.tee = tee; const a = autoCourseHcp(p, r.course, r.date, tee); if (a != null){ e.hcp = hcpLabel(a); e.hcpAuto = true; } }
+          r.entries.push(e); added++;
+        }
       });
       save(); render(); toast(`Added ${added} player${added === 1 ? "" : "s"}`); break;
     }
@@ -1586,6 +1669,8 @@ document.addEventListener("click", ev => {
     case "hcpDetail": ui.hcpPlayerId = id; render(); window.scrollTo(0, 0); break;
     case "hcpBack": ui.hcpPlayerId = null; render(); break;
     case "archivePlayer": { const p = playerById(id); p.archived = !p.archived; save(); render(); break; }
+    case "addTee": { const c = S.courses[+b.dataset.i]; c.teeSets = c.teeSets || []; c.teeSets.push({ name: "New tee" }); save(); render(); break; }
+    case "delTee": { const c = S.courses[+b.dataset.i]; const t = c.teeSets[+b.dataset.j]; if (!confirm(`Remove the ${t.name} tee from ${c.name}?`)) return; c.teeSets.splice(+b.dataset.j, 1); hcpChanged(); save(); render(); break; }
     case "addCourse": S.courses.push({ name: "New course", par3s: [] }); save(); render(); break;
     case "delCourse": {
       const c = S.courses[+b.dataset.i];
@@ -1648,6 +1733,10 @@ document.addEventListener("input", ev => {
     e[t.dataset.ef] = t.value.trim();
     if (t.dataset.ef === "gross"){ e.grossOnly = null; e.netOnly = null; e.holes = null; }
     if (t.dataset.ef === "hcp"){ rememberHcp(e); e.netOnly = null; e.hcpAuto = false; }
+    if (t.dataset.ef === "tee"){
+      if (e.hcpAuto || !e.hcp){ const a = autoCourseHcp(playerById(e.playerId), r.course, r.date, e.tee); if (a != null){ e.hcp = hcpLabel(a); e.hcpAuto = true; } }
+      save(); render(); return;
+    }
     const n = isGuest(e) ? null : netOf(e);
     $("#net-" + e.playerId).textContent = n != null ? n : "—";
     save();
@@ -1661,6 +1750,17 @@ document.addEventListener("input", ev => {
     if (t.dataset.schf === "teeTime"){ S.schedule[+t.dataset.i].teeTime = t.value; save(); }
   } else if (t.dataset.sf){
     S.settings[t.dataset.sf] = t.value.trim(); save();
+  } else if (t.dataset.tf){
+    const t2 = S.courses[+t.dataset.i].teeSets[+t.dataset.j], f = t.dataset.tf;
+    if (f === "name") t2.name = t.value.trim();
+    else {
+      const side = f[0] === "m" ? "m" : "w", key = f[1] === "r" ? "rating" : "slope";
+      const v = key === "rating" ? parseFloat(t.value) : parseInt(t.value, 10);
+      t2[side] = t2[side] || {};
+      if (isNaN(v)) delete t2[side][key]; else t2[side][key] = v;
+      if (!t2[side].rating && !t2[side].slope) delete t2[side];
+    }
+    hcpChanged(); refreshAutoHcp(roundById(S.currentRoundId)); save();
   } else if (t.dataset.cf){
     const c = S.courses[+t.dataset.i];
     if (t.dataset.cf === "name"){
@@ -1671,6 +1771,7 @@ document.addEventListener("input", ev => {
     else if (t.dataset.cf === "rating"){ const v = parseFloat(t.value); c.rating = isNaN(v) ? "" : v; }
     else if (t.dataset.cf === "slope"){ const v = parseInt(t.value, 10); c.slope = isNaN(v) ? "" : v; }
     else if (t.dataset.cf === "par" || t.dataset.cf === "si") c[t.dataset.cf] = t.value.split(/[^0-9]+/).filter(Boolean).map(Number);
+    else if (t.dataset.cf === "siW"){ const v = t.value.split(/[^0-9]+/).filter(Boolean).map(Number); if (v.length) c.siW = v; else delete c.siW; }
     if (t.dataset.cf !== "name" && t.dataset.cf !== "par3s"){ hcpChanged(); refreshAutoHcp(roundById(S.currentRoundId)); }
     save();
   }

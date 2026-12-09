@@ -81,14 +81,35 @@
 
   /* Walk a player's rounds in date order, computing each round's differential with the index they had going in.
      startIndex (optional) is used until they have 3 club rounds, e.g. their current Squabbit or GHIN index. */
-  function history(rounds, courses, startIndex) {
-    const byName = n => courses.find(c => c.name === n);
+  /* The rating, slope, par and stroke index for one tee and gender at a course.
+     course.teeSets = [{ name: "White", m: { rating, slope }, w: { rating, slope } }, ...]; course.siW = women's stroke index.
+     Older course records with a single rating/slope are treated as one men's tee. Returns null if that tee/gender isn't rated. */
+  function teeSetsOf(c) {
+    if (!c) return [];
+    if (Array.isArray(c.teeSets) && c.teeSets.length) return c.teeSets;
+    return Number(c.rating) > 0 ? [{ name: c.tees || "White", m: { rating: c.rating, slope: c.slope } }] : [];
+  }
+  function teeCourse(c, tee, gender) {
+    const sets = teeSetsOf(c);
+    const t = sets.find(x => x.name === tee) || null;
+    const r = t && (gender === "F" ? t.w : t.m);
+    if (!r || !(Number(r.rating) > 0)) return null;
+    const si = gender === "F" && Array.isArray(c.siW) && c.siW.length === 18 ? c.siW : c.si;
+    return { name: c.name, tee: t.name, rating: Number(r.rating), slope: Number(r.slope), par: c.par, si, parTotal: c.parTotal };
+  }
+  /* Tees a player of this gender can play (those with a rating for that gender) */
+  const teesFor = (c, gender) => teeSetsOf(c).filter(t => { const r = gender === "F" ? t.w : t.m; return r && Number(r.rating) > 0; }).map(t => t.name);
+
+  /* rounds: [{ date, course, gross, holes }]; resolve(round) → the rated course for that round (see teeCourse),
+     or pass an array of plain course records as before. */
+  function history(rounds, resolve, startIndex) {
+    const byName = Array.isArray(resolve) ? (r => resolve.find(c => c.name === r.course)) : resolve;
     const sorted = [...rounds].sort((a, b) => a.date.localeCompare(b.date));
     const rows = [];
     let current = startIndex == null ? null : startIndex;
     for (const r of sorted) {
-      const c = byName(r.course);
-      if (!courseReady(c)) { rows.push({ ...r, skipped: "course has no rating/slope yet" }); continue; }
+      const c = byName(r);
+      if (!courseReady(c)) { rows.push({ ...r, skipped: "no rating for that course or tee yet" }); continue; }
       const adj = adjustedGross(r, c, current);
       if (!adj) { rows.push({ ...r, skipped: "no gross score" }); continue; }
       const diff = differential(adj.ags, c);
@@ -109,7 +130,7 @@
     };
   }
 
-  const api = { courseReady, hasHoleData, coursePar, courseHandicap, strokesByHole, adjustedGross, differential, indexFrom, history };
+  const api = { teeSetsOf, teeCourse, teesFor, courseReady, hasHoleData, coursePar, courseHandicap, strokesByHole, adjustedGross, differential, indexFrom, history };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.WHS = api;
 })(typeof self !== "undefined" ? self : this);

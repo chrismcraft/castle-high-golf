@@ -25,10 +25,11 @@ The app needs to be at a web address (https) so Safari can open it and save it t
 
 ## Handicaps
 The app works out each member's handicap itself, World Handicap System style, from club rounds only. See them on the **Players** tab; tap a name to see the rounds behind the number.
-- **One-time setup:** in **Settings → Courses**, enter the tees you play and their **rating** and **slope** (printed on the scorecard). Add the **par** and **stroke index** for holes 1–18 too, so a blow-up hole is capped at net double bogey.
+- **Course data** for the five club courses is built in (all tees, from the scorecards). For a new course, add its tees with **rating** and **slope**, plus **par** and **stroke index** for holes 1–18 so a blow-up hole is capped at net double bogey.
 - **Starting index:** on the Players tab, tap **Edit** on a member and enter their current index (for example from Squabbit). It's used until they have 3 club rounds with a gross score.
 - **Index** = the average of the best 8 of the last 20 score differentials (fewer while someone has under 20 rounds). Each differential = 113 ÷ slope × (adjusted gross − rating). It updates as soon as a round is marked complete.
 - **Course handicap** = index × slope ÷ 113 + (rating − par), rounded. New rounds fill it in for each member automatically; you can still type over it.
+- **Tees:** every course lists all its tees with men's and women's rating and slope (Settings → Courses). Each player has men's or women's tees and a usual tee (Players → Edit; White unless changed). Players pick a tee when they sign up, and the Scores tab has a tee picker under each name. The course handicap uses that tee, which keeps mixed-tee fields fair.
 - Rounds imported from the 2026 sheet only have net scores, so they don't count.
 - `handicap.js` holds the maths; `node --test tests/handicap.test.js` checks it.
 

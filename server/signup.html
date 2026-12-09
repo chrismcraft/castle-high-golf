@@ -19,6 +19,7 @@ h2{margin:0 0 6px;font-size:18px}
 .muted{color:var(--muted)}
 .small{font-size:14px}
 label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
+select{width:100%;font:inherit;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fafbf9;min-height:48px;color:inherit}
 input{width:100%;font:inherit;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fafbf9;min-height:48px}
 .row{display:flex;gap:10px;margin-top:14px}
 button{font:inherit;font-weight:600;border:0;border-radius:10px;min-height:50px;padding:0 16px;flex:1;cursor:pointer}
@@ -51,6 +52,8 @@ li{padding:2px 0}
     <label for="name">Your name</label>
     <input id="name" list="roster" autocomplete="name" placeholder="First and last name">
     <datalist id="roster"></datalist>
+    <label for="tee">Tees</label>
+    <select id="tee"></select>
     <div class="row">
       <button class="in" id="btnIn">I'm in</button>
       <button class="out" id="btnOut">Can't make it</button>
@@ -70,7 +73,15 @@ li{padding:2px 0}
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 let code = params.get("c") || localStorage.getItem("chSignupCode") || "";
-let ev = null;
+let ev = null, usualTee = {}, defTee = "White";
+/* The tee box: the one chosen last time on this phone, else the player's usual tee, else the club default */
+function pickTee(keep){
+  const sel = $("#tee"), names = [...sel.options].map(o => o.value);
+  const nm = $("#name").value.trim().toLowerCase();
+  const usual = Object.keys(usualTee).find(k => k.toLowerCase() === nm);
+  const want = [keep, localStorage.getItem("chSignupTee"), usual && usualTee[usual], defTee].find(v => v && names.includes(v));
+  if (want) sel.value = want;
+}
 const fmt = iso => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); };
 const show = (id, on) => $(id).classList.toggle("hidden", !on);
 function note(el, text, good){ el.innerHTML = ""; if (!text) return; const d = document.createElement("div"); d.className = "msg " + (good ? "ok" : "bad"); d.textContent = text; el.appendChild(d); }
@@ -97,6 +108,11 @@ function render(data){
   const dl = $("#roster"); dl.innerHTML = "";
   (data.roster || []).forEach(n => { const o = document.createElement("option"); o.value = n; dl.appendChild(o); });
   if (!$("#name").value) $("#name").value = localStorage.getItem("chSignupName") || "";
+  usualTee = data.usualTee || {}; defTee = data.defaultTee || "White";
+  const sel = $("#tee"), keep = sel.value;
+  sel.innerHTML = "";
+  (data.tees || [defTee]).forEach(n => { const o = document.createElement("option"); o.value = o.textContent = n; sel.appendChild(o); });
+  pickTee(keep);
   const names = data.signedUp || [];
   $("#listTitle").textContent = names.length ? `Signed up (${names.length})` : "Nobody has signed up yet";
   const ol = $("#list"); ol.innerHTML = "";
@@ -107,17 +123,21 @@ async function send(status){
   if (name.length < 2) return note($("#msg"), "Please enter your name.");
   $("#btnIn").disabled = $("#btnOut").disabled = true;
   try {
-    const res = await fetch("api/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, date: ev.date, name, status }) });
+    const tee = $("#tee").value;
+    const res = await fetch("api/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, date: ev.date, name, status, tee }) });
     const data = await res.json();
     if (!res.ok){ note($("#msg"), data.error || "Something went wrong. Please try again."); }
     else {
       localStorage.setItem("chSignupName", name);
+      localStorage.setItem("chSignupTee", tee);
       render(data);
-      note($("#msg"), status === "in" ? `You're signed up, ${name.split(" ")[0]}. See you on ${fmt(ev.date)}!` : "Got it, you're marked as not playing.", true);
+      note($("#msg"), status === "in" ? `You're signed up from the ${tee} tees, ${name.split(" ")[0]}. See you on ${fmt(ev.date)}!` : "Got it, you're marked as not playing.", true);
     }
   } catch(e){ note($("#msg"), "Couldn't reach the sign-up server. Please try again in a bit."); }
   $("#btnIn").disabled = $("#btnOut").disabled = !(ev && ev.open);
 }
+let lastName = "";
+$("#name").addEventListener("change", () => { const n = $("#name").value.trim().toLowerCase(); if (n === lastName) return; lastName = n; localStorage.removeItem("chSignupTee"); pickTee(); });
 $("#btnIn").onclick = () => send("in");
 $("#btnOut").onclick = () => send("out");
 $("#codeGo").onclick = () => { code = $("#code").value.trim(); load(); };
