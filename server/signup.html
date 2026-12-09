@@ -104,9 +104,16 @@ tr.count td.diff{font-weight:700;color:var(--green)}
   </div>
   <div class="narrow card hidden" id="whoCard">
     <h2>Who are you?</h2>
-    <p class="small muted" style="margin:0">So the site can show your sign-ups and your handicap. It's only remembered on this phone.</p>
-    <input id="who" list="roster" autocomplete="name" placeholder="First and last name" style="margin-top:10px">
-    <datalist id="roster"></datalist>
+    <p class="small muted" style="margin:0">Pick your name so the site can sign you up and show your handicap. It's only remembered on this phone.</p>
+    <select id="who" style="margin-top:10px"></select>
+    <div id="guestBox" class="hidden">
+      <label for="gName">Your name</label>
+      <input id="gName" autocomplete="name" placeholder="First and last name">
+      <label for="gRef">Member who invited you</label>
+      <select id="gRef"></select>
+      <p class="tiny muted" style="margin:6px 0 0">Guests can play once the host approves.</p>
+    </div>
+    <div id="whoMsg"></div>
     <div class="row"><button class="in" id="whoGo">Save</button><button class="out" id="whoSkip" style="color:var(--muted)">Not now</button></div>
   </div>
   <div id="view"></div>
@@ -120,6 +127,7 @@ const params = new URLSearchParams(location.search);
 let code = params.get("c") || localStorage.getItem("chSignupCode") || "";
 let D = null;                       // everything from the server
 let me = localStorage.getItem("chSignupName") || "";
+let guestInfo = JSON.parse(localStorage.getItem("chGuest") || "null");   // { name, referredBy } when this phone belongs to a guest
 const flash = {};                   // per event date: message after a sign-up
 const expanded = new Set();         // later events opened to sign up
 
@@ -152,6 +160,8 @@ const ratedTee = (course, tee, gender) => WHS.teeCourse(courseByName(course), te
 const playerByName = n => { const k = String(n || "").trim().toLowerCase(); return k ? D.players.find(p => p.name.toLowerCase() === k) : null; };
 const playerById = id => D.players.find(p => p.id === id);
 const meP = () => playerByName(me);
+const memberList = () => D.players.filter(p => isMember(p) && !p.archived).sort((a, b) => a.name.localeCompare(b.name));
+const meIsGuest = () => !!(me && guestInfo && guestInfo.name === me);
 
 function playerRounds(p, beforeDate){
   const out = [];
@@ -220,25 +230,42 @@ function showCode(msg){
 function setData(data){
   D = data; _hc.clear();
   $("#nav").classList.remove("hidden");
-  const dl = $("#roster"); dl.innerHTML = "";
-  D.players.filter(p => !p.archived).map(p => p.name).sort().forEach(n => { const o = document.createElement("option"); o.value = n; dl.appendChild(o); });
+  const opts = memberList().map(p => `<option>${esc(p.name)}</option>`).join("");
+  $("#who").innerHTML = `<option value="">Choose your name…</option>${opts}<option value="__guest">I'm a guest (not a member)</option>`;
+  $("#gRef").innerHTML = `<option value="">Choose…</option>${opts}`;
+  if (me && !meIsGuest() && !memberList().some(p => p.name === me)) { me = ""; localStorage.removeItem("chSignupName"); }   // old free-typed names
   updateMe();
 }
 function updateMe(){
   const b = $("#meBtn"); b.classList.remove("hidden");
   b.textContent = me ? me.split(" ")[0] + " ▾" : "Who are you?";
 }
-function askWho(){ $("#who").value = me; $("#whoCard").classList.remove("hidden"); window.scrollTo(0, 0); }
+function askWho(){
+  $("#who").value = meIsGuest() ? "__guest" : me;
+  if (guestInfo){ $("#gName").value = guestInfo.name; $("#gRef").value = guestInfo.referredBy; }
+  $("#guestBox").classList.toggle("hidden", $("#who").value !== "__guest");
+  $("#whoMsg").innerHTML = "";
+  $("#whoCard").classList.remove("hidden"); window.scrollTo(0, 0);
+}
+$("#who").onchange = () => $("#guestBox").classList.toggle("hidden", $("#who").value !== "__guest");
 $("#meBtn").onclick = askWho;
 $("#whoGo").onclick = () => {
-  const v = $("#who").value.replace(/\s+/g, " ").trim();
-  if (v.length < 2) return;
-  const p = playerByName(v);
-  me = p ? p.name : v;
+  const v = $("#who").value;
+  if (!v) return;
+  if (v === "__guest"){
+    const n = $("#gName").value.replace(/\s+/g, " ").trim(), ref = $("#gRef").value;
+    const p = playerByName(n);
+    if (p && isMember(p) && !p.archived) return $("#whoMsg").innerHTML = note(`${p.name} is a member. Pick the name from the list above.`);
+    if (n.length < 2 || !/[A-Za-z]/.test(n)) return $("#whoMsg").innerHTML = note("Please enter your first and last name.");
+    if (!ref) return $("#whoMsg").innerHTML = note("Please choose the member who invited you.");
+    guestInfo = { name: p ? p.name : n, referredBy: ref };
+    localStorage.setItem("chGuest", JSON.stringify(guestInfo));
+    me = guestInfo.name;
+  } else me = v;
   localStorage.setItem("chSignupName", me);
   $("#whoCard").classList.add("hidden"); updateMe(); route();
 };
-$("#who").addEventListener("keydown", e => { if (e.key === "Enter") $("#whoGo").click(); });
+$("#gName").addEventListener("keydown", e => { if (e.key === "Enter") $("#whoGo").click(); });
 $("#whoSkip").onclick = () => { sessionStorage.setItem("chWhoSkipped", "1"); $("#whoCard").classList.add("hidden"); };
 $("#codeGo").onclick = () => { code = $("#code").value.trim(); load(); };
 $("#code").addEventListener("keydown", e => { if (e.key === "Enter") $("#codeGo").click(); });
@@ -260,6 +287,8 @@ function myStatus(ev){
   const k = me.toLowerCase();
   const s = (ev.signedUp || []).find(x => x.name.toLowerCase() === k);
   if (s) return { status: "in", tee: s.tee };
+  const pd = (ev.pending || []).find(x => x.name.toLowerCase() === k);
+  if (pd) return { status: "pending", tee: pd.tee };
   if ((ev.declined || []).some(n => n.toLowerCase() === k)) return { status: "out" };
   return null;
 }
@@ -287,8 +316,8 @@ function renderSchedule(){
   if (!up.length) html += `<div class="card"><h2>No upcoming tournaments</h2><p class="muted" style="margin:0">Nothing is on the schedule yet. Check back later.</p></div>`;
   up.forEach((ev, i) => {
     const st = myStatus(ev), tees = teeChoices(ev), tee = pickTee(ev), ch = expectedCH(ev, tee);
-    const status = !ev.open ? `<span class="pill closed">Sign-up closed</span>` : st ? (st.status === "in" ? `<span class="pill yes">You're in</span>` : `<span class="pill no">Not playing</span>`) : (i === 0 ? `<span class="pill next">Next up</span>` : "");
-    const ins = ev.signedUp || [], outs = ev.declined || [];
+    const status = !ev.open ? `<span class="pill closed">Sign-up closed</span>` : st ? (st.status === "in" ? `<span class="pill yes">You're in</span>` : st.status === "pending" ? `<span class="pill next">Waiting for approval</span>` : `<span class="pill no">Not playing</span>`) : (i === 0 ? `<span class="pill next">Next up</span>` : "");
+    const ins = ev.signedUp || [], outs = ev.declined || [], pend = ev.pending || [];
     if (i > 0 && !expanded.has(ev.date)){
       html += `<div class="card ev" data-date="${esc(ev.date)}"><div class="ev-head"><div><h2>${esc(ev.course)}</h2><div class="small">${esc(fmtLong(ev.date))}${ev.teeTime ? " · " + esc(ev.teeTime) : ""}</div><div class="small muted">${ins.length ? plural(ins.length, "player") + " signed up" : "Nobody signed up yet"}</div></div><div>${status}</div></div>
         <div class="row" style="margin-top:8px"><button class="out" style="color:var(--green)" data-act="open">${ev.open ? (st ? "Change or see who's playing" : "Sign up or decline") : "See who's playing"}</button></div></div>`;
@@ -298,14 +327,16 @@ function renderSchedule(){
       <div class="ev-head"><div><h2>${esc(ev.course)}</h2><div>${esc(fmtLong(ev.date))}${ev.teeTime ? " · first tee " + esc(ev.teeTime) : ""}</div></div><div>${status}</div></div>
       <div class="small muted">${ev.open ? "Sign up by " + esc(fmtLong(ev.deadline)) + "." : "Sign-up closed " + esc(fmtLong(ev.deadline)) + ". Contact Chris to make changes."}</div>
       ${ev.open ? `
-        ${me ? `<div class="small" style="margin-top:10px">Signing up as <b>${esc(me)}</b> · <button class="link small" data-act="who">change</button></div>` : `<label>Your name</label><input class="nm" list="roster" autocomplete="name" placeholder="First and last name">`}
+        ${!me ? `<div class="row"><button class="in" data-act="who">Choose your name to sign up</button></div>` : `
+        <div class="small" style="margin-top:10px">${meIsGuest() ? `Asking to play as a guest of <b>${esc(guestInfo.referredBy)}</b>: <b>${esc(me)}</b>` : `Signing up as <b>${esc(me)}</b>`} · <button class="link small" data-act="who">change</button></div>
         <label>Tees</label>
         <select class="tee">${tees.map(t => `<option${t === tee ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
         <div class="small muted chline" style="margin-top:6px">${ch != null ? `Your course handicap from these tees: <b>${chLabel(ch)}</b>` : ""}</div>
-        <div class="row"><button class="in" data-act="in">${st && st.status === "in" ? "Update" : "I'm in"}</button><button class="out" data-act="out">Can't make it</button></div>` : ""}
+        <div class="row"><button class="in" data-act="in">${st && st.status !== "out" ? "Update" : meIsGuest() ? "Ask to play" : "I'm in"}</button><button class="out" data-act="out">Can't make it</button></div>`}` : ""}
       <div class="fl">${flash[ev.date] ? note(flash[ev.date][0], flash[ev.date][1]) : ""}</div>
       <h3>${ins.length ? `Playing (${ins.length})` : "Nobody has signed up yet"}</h3>
-      ${ins.length ? `<ul class="names">${ins.map(x => `<li>${esc(x.name)}${x.tee && x.tee !== defTee() ? ` <span class="t">${esc(x.tee)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+      ${ins.length ? `<ul class="names">${ins.map(x => `<li>${esc(x.name)}${x.guest ? ` <span class="t">guest</span>` : ""}${x.tee && x.tee !== defTee() ? ` <span class="t">${esc(x.tee)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+      ${pend.length ? `<h3>Guests waiting for approval (${pend.length})</h3><ul class="names">${pend.map(x => `<li>${esc(x.name)} <span class="t">guest of ${esc(x.referredBy || "?")}</span></li>`).join("")}</ul>` : ""}
       ${outs.length ? `<details><summary>Can't make it (${outs.length})</summary><ul class="names">${outs.map(n => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
     </div>`;
   });
@@ -322,22 +353,20 @@ function renderSchedule(){
   });
 }
 async function send(ev, card, status){
-  const nm = card.querySelector(".nm");
-  let name = me;
-  if (nm){ name = nm.value.replace(/\s+/g, " ").trim(); }
-  if (name.length < 2){ card.querySelector(".fl").innerHTML = note("Please enter your name."); return; }
+  const name = me;
+  if (!name) return askWho();
+  const g = meIsGuest();
   const tee = card.querySelector(".tee").value;
   card.querySelectorAll("button[data-act]").forEach(b => b.disabled = true);
   try {
-    const res = await fetch("api/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, date: ev.date, name, status, tee, portal: true }) });
+    const res = await fetch("api/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, date: ev.date, name, status, tee, portal: true, guest: g, referredBy: g ? guestInfo.referredBy : undefined }) });
     const data = await res.json();
     if (!res.ok){ flash[ev.date] = [data.error || "Something went wrong. Please try again.", false]; card.querySelector(".fl").innerHTML = note(flash[ev.date][0]); card.querySelectorAll("button[data-act]").forEach(b => b.disabled = false); return; }
-    const p = playerByName(name);
-    me = p ? p.name : name;
-    localStorage.setItem("chSignupName", me);
     localStorage.setItem("chSignupTee", tee);
     expanded.add(ev.date);
-    flash[ev.date] = [status === "in" ? `You're signed up from the ${tee} tees, ${me.split(" ")[0]}. See you on ${fmtDay(ev.date)}!` : "Got it, you're marked as not playing.", true];
+    const now = (data.events.find(e => e.date === ev.date) || {});
+    const waiting = (now.pending || []).some(x => x.name.toLowerCase() === name.toLowerCase());
+    flash[ev.date] = [status === "in" && waiting ? `Thanks, ${me.split(" ")[0]}. Your request is with the host. Check back here to see when it's approved.` : status === "in" ? `You're signed up from the ${tee} tees, ${me.split(" ")[0]}. See you on ${fmtDay(ev.date)}!` : "Got it, you're marked as not playing.", true];
     setData(data); route();
   } catch(e){
     card.querySelector(".fl").innerHTML = note("Couldn't reach the club server. Please try again in a bit.");

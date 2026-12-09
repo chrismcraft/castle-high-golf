@@ -260,10 +260,10 @@ def portal_view(data):
     for e in events:
         if not e["played"]:
             lst = sign.get(e["date"], [])
-            e["signedUp"] = [{"name": x["name"], "tee": x.get("tee")} for x in current_list(lst)]
-            latest = {}
-            for x in lst:
-                latest[x.get("key")] = x
+            e["signedUp"] = [{"name": x["name"], "tee": x.get("tee"), "guest": bool(x.get("guest"))} for x in current_list(lst)]
+            latest = latest_by_key(lst)
+            e["pending"] = [{"name": x["name"], "referredBy": x.get("referredBy"), "tee": x.get("tee")}
+                            for x in latest.values() if x.get("status") == "pending"]
             e["declined"] = [x["name"] for x in latest.values() if x.get("status") == "out"]
             tees, _ = tee_names(data, e["course"])
             e["tees"] = tees
@@ -319,6 +319,21 @@ def write_signups(all_):
     tmp = SIGNUPS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(all_, indent=1), "utf-8")
     os.replace(tmp, SIGNUPS_FILE)
+
+
+def members(data):
+    return [p for p in data.get("players") or [] if is_member(p)]
+
+
+def is_member(p):
+    return isinstance(p, dict) and bool(p.get("name")) and not p.get("archived") and p.get("type", "Member") != "Guest"
+
+
+def latest_by_key(entries):
+    out = {}
+    for e in entries:
+        out[e.get("key")] = e
+    return out
 
 
 def current_list(entries):
@@ -441,6 +456,19 @@ class PublicHandler(BaseHTTPRequestHandler):
         key = name.lower()
         player = next((p for p in data.get("players") or [] if isinstance(p, dict)
                        and str(p.get("name", "")).strip().lower() == key), None)
+        guest = bool(body.get("guest"))
+        referred = None
+        if guest:
+            if is_member(player):
+                return self._send(400, {"error": f"{player['name']} is a member; pick your name from the list instead"})
+            ref = str(body.get("referredBy") or "").strip().lower()
+            referred = next((p["name"] for p in members(data) if p["name"].strip().lower() == ref), None)
+            if not referred:
+                return self._send(400, {"error": "please choose the member who invited you"})
+            if status == "in":
+                status = "pending"      # a guest plays only once a host approves
+        elif not is_member(player):
+            return self._send(400, {"error": "pick your name from the list, or sign up as a guest"})
         tees, default = tee_names(data, ev["course"])
         tee = body.get("tee") if body.get("tee") in tees else ((player or {}).get("tee") or default)
         with SIGNUP_LOCK:
@@ -448,9 +476,16 @@ class PublicHandler(BaseHTTPRequestHandler):
             entries = all_.setdefault(ev["date"], [])
             if len(entries) >= 300:
                 return self._send(409, {"error": "sign-up list is full"})
-            entries.append({"id": uuid.uuid4().hex[:10], "key": key, "name": player["name"] if player else name,
-                            "playerId": player.get("id") if player else None, "status": status, "tee": tee,
-                            "at": datetime.now(timezone.utc).isoformat()})
+            entry = {"id": uuid.uuid4().hex[:10], "key": key, "name": player["name"] if player else name,
+                     "playerId": player.get("id") if player else None, "status": status, "tee": tee,
+                     "at": datetime.now(timezone.utc).isoformat()}
+            if guest:
+                entry.update(guest=True, referredBy=referred)
+                last = latest_by_key(entries).get(key)
+                if status == "pending" and last and last.get("status") == "in" and last.get("guest"):
+                    entry["status"] = "in"          # already approved: a tee change doesn't need approving again
+                    entry["approvedBy"] = last.get("approvedBy")
+            entries.append(entry)
             write_signups(all_)
         print(f"{datetime.now(timezone.utc).isoformat()} sign-up {status}: {name} for {ev['date']}", flush=True)
         self._send(200, portal_view(data) if body.get("portal") else self._event_view(data))
