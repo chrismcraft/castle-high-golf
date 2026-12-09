@@ -259,8 +259,9 @@ def portal_view(data):
                             "guest": bool(e.get("guest")), "tee": e.get("tee"), "gross": to_int(e.get("gross")),
                             "grossOnly": e.get("grossOnly"), "netOnly": e.get("netOnly"), "hcp": e.get("hcp"),
                             "holes": e.get("holes") if isinstance(e.get("holes"), list) else None})
+        jp = r["jackpotPerMember"] if r.get("jackpotPerMember") is not None else st.get("jackpotPerMember")
         rounds.append({"date": r.get("date"), "course": r.get("course"), "teeTime": r.get("teeTime"), "entries": entries,
-                       "ctp": ctp_summary(data, r, names)})
+                       "ctp": ctp_summary(data, r, names), "jackpotPerMember": to_num(jp)})
     events = all_events(data)
     for e in events:
         if not e["played"]:
@@ -273,6 +274,7 @@ def portal_view(data):
             e["notApproved"] = [x["name"] for x in latest.values() if x.get("status") == "declined"]
             tees, _ = tee_names(data, e["course"])
             e["tees"] = tees
+            e["feeEst"] = est_fee(data, e["course"], e["date"])
     return {"today": today(), "settings": {"defaultTee": st.get("defaultTee") or "White", "signupCloseDays": st.get("signupCloseDays", 3)},
             "players": players, "courses": courses, "rounds": rounds, "events": events}
 
@@ -282,6 +284,15 @@ def to_num(v):
         return float(str(v).strip() or 0)
     except (TypeError, ValueError):
         return 0.0
+
+
+def est_fee(data, course, before):
+    """Estimated green fee: the last fee paid at that course, else the latest fee anywhere (as the app does)."""
+    paid = sorted((r for r in data.get("rounds") or [] if isinstance(r, dict) and to_num(r.get("greenFee")) > 0
+                   and str(r.get("date") or "") < before), key=lambda r: r.get("date") or "", reverse=True)
+    here = next((r for r in paid if r.get("course") == course), None)
+    v = to_num((here or (paid[0] if paid else {})).get("greenFee")) or to_num((data.get("settings") or {}).get("defaultGreenFee"))
+    return v or None
 
 
 def ctp_summary(data, r, names):

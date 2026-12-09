@@ -187,6 +187,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line)}
 th{font-size:12px;color:var(--muted);font-weight:650;text-transform:uppercase;letter-spacing:.5px}
 .who{display:inline-flex;align-items:center;gap:8px}
+table.seasontbl{font-size:14px}
+table.seasontbl th,table.seasontbl td{padding-left:4px;padding-right:4px}
+table.seasontbl td:first-child{max-width:128px;overflow:hidden;text-overflow:ellipsis}
 .av{width:34px;height:34px;border-radius:50%;display:inline-grid;place-items:center;flex:none;color:#fff;font-weight:700;font-size:13px;letter-spacing:.3px}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .scoretbl input{width:76px;text-align:center;padding:8px 4px}
@@ -961,8 +964,9 @@ function renderNewRound(){
       <div><label class="f">Course</label><select id="nrCourse">${courseOptions(nx ? nx.course : (last ? last.course : ""))}</select></div>
       <div><label class="f">Tee time</label><input id="nrTee" value="${esc(nx ? nx.teeTime : "")}" placeholder="7:04 AM"></div>
       <div><label class="f">Host</label><input id="nrHost" placeholder="Who's hosting?" value="${esc(S.settings.defaultHost)}"></div>
-      <div><label class="f">Green fee per player ($)</label><input id="nrFee" inputmode="decimal" placeholder="e.g. 65" value="${esc(S.settings.defaultGreenFee)}"></div>
+      <div><label class="f">Green fee per player ($), estimated</label><input id="nrFee" inputmode="decimal" placeholder="e.g. 65" value="${esc(estFee(nx ? nx.course : (last ? last.course : "")))}"></div>
     </div>
+    <p class="small muted" style="margin:6px 0 0">The green fee is estimated from the last round at that course. Change it if the course charges something different.</p>
     ${last ? `<label class="pick" style="margin-top:12px" id="nrCopyWrap"><input type="checkbox" id="nrCopy" style="width:auto;min-height:0"> <span>Start with last round's players (${last.entries.length})</span></label>` : ""}
     <div style="margin-top:12px"><button class="btn primary block" data-act="startRound">Start round</button></div>
   </div>
@@ -1288,7 +1292,11 @@ function defaultYear(){
   // stay on this year while it still has events or rounds; otherwise jump to the next scheduled season
   if (S.schedule.some(x => x.date.startsWith(thisYear) && x.date >= today) || S.rounds.some(r => r.id === S.currentRoundId)) return thisYear;
   const nx = nextScheduled();
-  return nx ? nx.date.slice(0, 4) : thisYear;
+  const ny = nx ? nx.date.slice(0, 4) : thisYear;
+  // Results (History): the next season shows once it has a result; until then keep the latest season that has one
+  if (ui.tab !== "history" || S.rounds.some(r => r.date.startsWith(ny))) return ny;
+  const withResults = S.rounds.map(r => r.date.slice(0, 4)).sort();
+  return withResults.length ? withResults[withResults.length - 1] : ny;
 }
 function curYear(){ const ys = allYears(); return ys.includes(ui.year) ? ui.year : defaultYear(); }
 function yearSeg(){
@@ -1340,7 +1348,7 @@ function renderHome(){
       <div class="kicker ${cur ? "muted small" : ""}">Next tournament · ${whenLabel(nx.date)}</div>
       <h2>${esc(nx.course)}</h2>
       <div class="small ${cur ? "muted" : ""}">${fmtDate(nx.date)}${nx.teeTime ? " · Tee time " + esc(nx.teeTime) : ""}</div>
-      <div class="facts ${cur ? "muted" : ""}">${course && course.par3s.length ? `<span>⛳ Par 3s: ${course.par3s.map(n => "#" + n).join(", ")}</span>` : ""}${S.settings.defaultGreenFee ? `<span>💵 Green fee ${money(Number(S.settings.defaultGreenFee))}</span>` : ""}${carry ? `<span>🎯 CTP carryover ${money(carry)}</span>` : ""}</div>
+      <div class="facts ${cur ? "muted" : ""}">${course && course.par3s.length ? `<span>⛳ Par 3s: ${course.par3s.map(n => "#" + n).join(", ")}</span>` : ""}${estFee(nx.course, nx.date) ? `<span>💵 Green fee about ${money(Number(estFee(nx.course, nx.date)))} (estimated)</span>` : ""}${carry ? `<span>🎯 CTP carryover ${money(carry)}</span>` : ""}</div>
       ${cur ? `<p class="small muted" style="margin:0">Finish the round in progress to start this one.</p>`
             : `<button class="btn block" data-act="startNext">Start tournament →</button>`}
     </div>`;
@@ -1408,6 +1416,7 @@ function renderHistory(){
   const rounds = S.rounds.filter(r => r.date.startsWith(year)).sort((a, b) => b.date.localeCompare(a.date));
   return `
   ${yearSeg()}
+  ${renderLeaderboardSeason(year)}
   <div class="card">
     <h2>${year} rounds</h2>
     ${rounds.length ? "" : `<p class="small muted">No rounds played in ${year} yet.</p>`}
@@ -1426,8 +1435,15 @@ function renderHistory(){
     }).join("")}
     </ul>
   </div>
-  ${renderCourseFees()}
-  ${renderLeaderboardSeason(year)}`;
+  ${renderCourseFees()}`;
+}
+
+/* Estimated green fee for a course: the last fee paid there, else the latest fee anywhere, else the old default */
+function estFee(course, beforeDate){
+  const paid = [...S.rounds].filter(r => Number(r.greenFee) > 0 && (!beforeDate || r.date < beforeDate)).sort((a, b) => b.date.localeCompare(a.date));
+  const here = paid.find(r => r.course === course);
+  const v = here ? here.greenFee : paid.length ? paid[0].greenFee : S.settings.defaultGreenFee;
+  return Number(v) > 0 ? String(Number(v)) : "";
 }
 
 /* Green fees by course, from every saved round (all years); newest first per course */
@@ -1457,7 +1473,7 @@ function seasonStats(year){
   S.rounds.filter(r => !year || r.date.startsWith(String(year))).forEach(r => {
     const R = computeResults(r);
     r.entries.forEach(e => {
-      const s = st[e.playerId] = st[e.playerId] || { name: e.name, rounds: 0, wins: 0, top3: 0, won: 0, bestNet: null };
+      const s = st[e.playerId] = st[e.playerId] || { name: e.name, rounds: 0, wins: 0, top3: 0, won: 0, bestNet: null, ctps: 0 };
       s.rounds++;
     });
     R.board.forEach(b => {
@@ -1467,19 +1483,20 @@ function seasonStats(year){
       if (s.bestNet == null || b.net < s.bestNet) s.bestNet = b.net;
     });
     R.payouts.forEach(p => { if (st[p.id]) st[p.id].won += p.total; });
+    R.winnersHoles.forEach(h => { if (st[h.playerId]) st[h.playerId].ctps++; });
   });
   return Object.values(st).sort((a, b) => b.won - a.won || b.wins - a.wins || a.name.localeCompare(b.name));
 }
 function renderLeaderboardSeason(year){
   const st = seasonStats(year);
-  if (!st.length) return "";
   return `
   <div class="card">
     <h2>${year} season</h2>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>Player</th><th class="num">Rds</th><th class="num">Wins</th><th class="num">Top 3</th><th class="num">Best net</th><th class="num">Won</th></tr></thead>
-      <tbody>${st.map(s => `<tr><td>${esc(s.name)}</td><td class="num">${s.rounds}</td><td class="num">${s.wins}</td><td class="num">${s.top3}</td><td class="num">${s.bestNet ?? "—"}</td><td class="num">${money(s.won)}</td></tr>`).join("")}</tbody>
+    ${st.length ? `<div style="overflow-x:auto"><table class="seasontbl">
+      <thead><tr><th>Player</th><th class="num">Rds</th><th class="num">W</th><th class="num">T3</th><th class="num">Best</th><th class="num">P3</th><th class="num">Won</th></tr></thead>
+      <tbody>${st.map(s => `<tr><td style="white-space:nowrap">${withAv(s.name)}</td><td class="num">${s.rounds}</td><td class="num">${s.wins || ""}</td><td class="num">${s.top3 || ""}</td><td class="num">${s.bestNet ?? "—"}</td><td class="num">${s.ctps || ""}</td><td class="num">${s.won ? money(s.won) : ""}</td></tr>`).join("")}</tbody>
     </table></div>
+    <p class="small muted" style="margin:8px 0 0">Rds = rounds · W = wins · T3 = top 3 finishes · Best = best net · P3 = par 3s won (closest to the pin) · Won = jackpot and CTP winnings.</p>` : `<p class="small muted" style="margin:0">No results in ${year} yet.</p>`}
   </div>`;
 }
 
@@ -1573,7 +1590,6 @@ function renderSettings(){
     <div class="grid2">
       <div><label class="f">Jackpot per member ($)</label><input inputmode="decimal" data-sf="jackpotPerMember" value="${esc(S.settings.jackpotPerMember)}"></div>
       <div><label class="f">CTP per player ($)</label><input inputmode="decimal" data-sf="ctpPerPlayer" value="${esc(S.settings.ctpPerPlayer)}"></div>
-      <div><label class="f">Default green fee ($)</label><input inputmode="decimal" data-sf="defaultGreenFee" value="${esc(S.settings.defaultGreenFee)}"></div>
       <div><label class="f">Default host</label><input data-sf="defaultHost" value="${esc(S.settings.defaultHost)}"></div>
     </div>
     <p class="small muted" style="margin:8px 0 0">Changes apply to new rounds. Rounds already started keep the amounts they began with.</p>
@@ -1680,7 +1696,7 @@ function startRound(ev){
     course: ev ? ev.course : $("#nrCourse").value,
     teeTime: ev ? (ev.teeTime || "") : $("#nrTee").value.trim(),
     host: ev ? (S.settings.defaultHost || "") : $("#nrHost").value.trim(),
-    greenFee: ev ? (S.settings.defaultGreenFee || "") : $("#nrFee").value.trim(),
+    greenFee: ev ? estFee(ev.course, ev.date) : $("#nrFee").value.trim(),
     jackpotPerMember: Number(S.settings.jackpotPerMember) || 0,
     ctpPerPlayer: Number(S.settings.ctpPerPlayer) || 0,
     entries: [],
@@ -1967,8 +1983,9 @@ document.addEventListener("change", ev => {
   else if (t.dataset.rf === "potLunch"){ const n = potLunch({ potLunch: t.value }); r.potLunch = n || ""; save(); render(); if (n) toast(`Lunch ${money(n)} from the house pot`); }
   else if (t.dataset.schf && t.dataset.schf !== "teeTime"){ S.schedule[+t.dataset.i][t.dataset.schf] = t.value; save(); render(); }
   else if (t.id === "nrSched" && t.value){
-    const x = scheduledFor(t.value); $("#nrDate").value = x.date; $("#nrCourse").value = x.course; $("#nrTee").value = x.teeTime || "";
+    const x = scheduledFor(t.value); $("#nrDate").value = x.date; $("#nrCourse").value = x.course; $("#nrTee").value = x.teeTime || ""; $("#nrFee").value = estFee(x.course, x.date);
   }
+  else if (t.id === "nrCourse"){ $("#nrFee").value = estFee(t.value); }
   else if (t.dataset.ctp){ r.ctp = r.ctp || {}; r.ctp[t.dataset.ctp] = t.value; save(); render(); }
   else if (t.id === "potPlayers"){ S.housePot.cfg.players = t.value.split(",").map(x => x.trim()).filter(Boolean); S.housePot.cfg.u = Date.now(); save(); render(); }
   else if (t.id === "importFile") importData(t.files[0]);
