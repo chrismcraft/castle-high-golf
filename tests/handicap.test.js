@@ -98,3 +98,10 @@ test("tee sets give each tee and gender its own rating, slope and stroke index",
     r => W.teeCourse(RK, r.tee, r.gender), null);
   assert.equal(h.rows[0].diff, 17.6);   // 113/127 × (95 − 75.2) = 17.62
 });
+
+test("the server's copy of handicap.js matches the app's", () => {
+  const fs = require("fs"), path = require("path");
+  const a = fs.readFileSync(path.join(__dirname, "..", "handicap.js"), "utf8");
+  const b = fs.readFileSync(path.join(__dirname, "..", "server", "handicap.js"), "utf8");
+  assert.strictEqual(b, a, "copy handicap.js to server/handicap.js after changing it");
+});
