@@ -20,8 +20,20 @@ The app needs to be at a web address (https) so Safari can open it and save it t
 - Members and guests come from the roster. Guests pay only the $4 CTP, aren't in the jackpot and show on the leaderboard by gross.
 - Jackpot = $2 × members: 1st 50%, 2nd 30% rounded up, 3rd the rest. Ties share the places they occupy, rounded down; odd dollars stay in the pot.
 - CTP = $4 × all players plus last event's carryover, split across par 3s that have a winner, rounded down. What's left carries over to the next event.
-- Net = gross − course handicap (from Squabbit). Enter "+2" for a plus handicap.
+- Net = gross − course handicap. Enter "+2" for a plus handicap.
 - Amounts and course par 3s can be changed in Settings.
+
+## Handicaps
+The app works out each member's handicap itself, World Handicap System style, from club rounds only. See them on the **Players** tab; tap a name to see the rounds behind the number.
+- **One-time setup:** in **Settings → Courses**, enter the tees you play and their **rating** and **slope** (printed on the scorecard). Add the **par** and **stroke index** for holes 1–18 too, so a blow-up hole is capped at net double bogey.
+- **Starting index:** on the Players tab, tap **Edit** on a member and enter their current index (for example from Squabbit). It's used until they have 3 club rounds with a gross score.
+- **Index** = the average of the best 8 of the last 20 score differentials (fewer while someone has under 20 rounds). Each differential = 113 ÷ slope × (adjusted gross − rating). It updates as soon as a round is marked complete.
+- **Course handicap** = index × slope ÷ 113 + (rating − par), rounded. New rounds fill it in for each member automatically; you can still type over it.
+- Rounds imported from the 2026 sheet only have net scores, so they don't count.
+- `handicap.js` holds the maths; `node --test tests/handicap.test.js` checks it.
+
+## Player sign-up
+Players can sign themselves up for the next event on a public page your Mac Mini serves. You set a club code and the address in **Settings → Player sign-up**, then tap **Copy invite** and post it in the group chat. Sign-ups appear on the round's **Field** tab. Setup steps are in `server/README.md`.
 
 ## Data
 History is stored on each device separately (iPhone and iPad don't sync automatically). Use **Settings → Export backup** on one device and **Import backup** on the other to copy data across, and export now and then as a backup.

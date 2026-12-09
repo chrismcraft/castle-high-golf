@@ -4,8 +4,11 @@ services:
     container_name: castle-high-sync
     restart: unless-stopped
     env_file: .env
-    # Only reachable from the Mac Mini itself; Tailscale Serve publishes it to your tailnet over HTTPS.
+    # Only reachable from the Mac Mini itself.
+    # 8787 = sync for your own devices (Tailscale Serve, tailnet only).
+    # 8790 = the public sign-up page (Tailscale Funnel); it can't read or change anything else.
     ports:
       - "127.0.0.1:8787:8787"
+      - "127.0.0.1:8790:8790"
     volumes:
       - ./data:/data
