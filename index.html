@@ -1647,6 +1647,7 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", ev => {
   const t = ev.target;
   const r = activeRound();
+  if (t.dataset.sf === "signupCode" || t.dataset.sf === "signupUrl"){ render(); return; }   // show or hide the invite buttons
   if (t.dataset.rf === "course"){ r.course = t.value; r.ctp = {}; refreshAutoHcp(r); save(); render(); }
   else if (t.dataset.rf === "ctpCarryIn"){ r.ctpCarryIn = Number(t.value) || 0; save(); render(); }
   else if (t.dataset.rf === "potLunch"){ const n = potLunch({ potLunch: t.value }); r.potLunch = n || ""; save(); render(); if (n) toast(`Lunch ${money(n)} from the house pot`); }
