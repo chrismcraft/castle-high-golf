@@ -44,6 +44,7 @@ MAX_SCAN_BODY = 80 * 1024 * 1024   # a scan with several full-size photos
 PUBLIC_PORT = int(os.environ.get("GOLF_PUBLIC_PORT", "8790"))
 TZ = timezone(timedelta(hours=float(os.environ.get("GOLF_TZ_OFFSET", "-10"))))
 SIGNUP_PAGE = Path(__file__).with_name("signup.html")
+HANDICAP_JS = Path(__file__).with_name("handicap.js")
 
 if not TOKEN:
     sys.exit("Set GOLF_TOKEN (the sync password) before starting.")
@@ -196,6 +197,110 @@ def next_event(data):
     return None
 
 
+def all_events(data):
+    """Every scheduled or played event, oldest first, with whether it's played and whether sign-up is open."""
+    _, close_days = signup_config(data)
+    t = today()
+    played = {r.get("date"): r for r in data.get("rounds") or [] if isinstance(r, dict) and r.get("finishedAt")}
+    by = {}
+    for x in data.get("schedule") or []:
+        if isinstance(x, dict) and x.get("date"):
+            by[x["date"]] = {"date": x["date"], "course": x.get("course", ""), "teeTime": x.get("teeTime", ""),
+                             "closed": bool(x.get("signupClosed"))}
+    for d, r in played.items():
+        by.setdefault(d, {"date": d, "course": r.get("course", ""), "teeTime": r.get("teeTime", ""), "closed": True})
+        by[d]["course"] = r.get("course", by[d]["course"])
+    out = []
+    for d in sorted(by):
+        e = by[d]
+        deadline = (datetime.strptime(d, "%Y-%m-%d") - timedelta(days=close_days)).strftime("%Y-%m-%d")
+        e["deadline"] = deadline
+        e["played"] = d in played
+        e["open"] = not e["played"] and d >= t and t <= deadline and not e.pop("closed")
+        e.pop("closed", None)
+        out.append(e)
+    return out
+
+
+def upcoming_event(data, date):
+    return next((e for e in all_events(data) if e["date"] == date and not e["played"] and e["date"] >= today()), None)
+
+
+def to_int(v):
+    try:
+        return int(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def portal_view(data):
+    """What players may see: schedule, sign-ups, results and handicap inputs. No payments, fees, contacts or scans."""
+    st = data.get("settings") or {}
+    sign = read_signups()
+    players = [{k: p.get(k) for k in ("id", "name", "type", "gender", "tee", "startIndex", "archived", "pastRounds")}
+               for p in data.get("players") or [] if isinstance(p, dict) and p.get("name")]
+    courses = [{k: c.get(k) for k in ("name", "par3s", "par", "si", "siW", "teeSets", "rating", "slope", "tees", "parTotal")}
+               for c in data.get("courses") or [] if isinstance(c, dict)]
+    names = {p["id"]: p["name"] for p in players}
+    rounds = []
+    for r in data.get("rounds") or []:
+        if not isinstance(r, dict) or not r.get("finishedAt"):
+            continue
+        entries = []
+        for e in r.get("entries") or []:
+            if not isinstance(e, dict):
+                continue
+            entries.append({"playerId": e.get("playerId"), "name": names.get(e.get("playerId"), e.get("name")),
+                            "guest": bool(e.get("guest")), "tee": e.get("tee"), "gross": to_int(e.get("gross")),
+                            "grossOnly": e.get("grossOnly"), "netOnly": e.get("netOnly"), "hcp": e.get("hcp"),
+                            "holes": e.get("holes") if isinstance(e.get("holes"), list) else None})
+        rounds.append({"date": r.get("date"), "course": r.get("course"), "teeTime": r.get("teeTime"), "entries": entries,
+                       "ctp": ctp_summary(data, r, names)})
+    events = all_events(data)
+    for e in events:
+        if not e["played"]:
+            lst = sign.get(e["date"], [])
+            e["signedUp"] = [{"name": x["name"], "tee": x.get("tee")} for x in current_list(lst)]
+            latest = {}
+            for x in lst:
+                latest[x.get("key")] = x
+            e["declined"] = [x["name"] for x in latest.values() if x.get("status") == "out"]
+            tees, _ = tee_names(data, e["course"])
+            e["tees"] = tees
+    return {"today": today(), "settings": {"defaultTee": st.get("defaultTee") or "White", "signupCloseDays": st.get("signupCloseDays", 3)},
+            "players": players, "courses": courses, "rounds": rounds, "events": events}
+
+
+def to_num(v):
+    try:
+        return float(str(v).strip() or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def ctp_summary(data, r, names):
+    """Closest-to-the-pin money, worked out the same way as the scoring app's results:
+    pot = per-player amount × everyone in the field (guests too) + any carryover, split evenly across
+    par 3s that have a winner (whole dollars); what's left carries to the next event or the house pot."""
+    st = data.get("settings") or {}
+    entries = [e for e in r.get("entries") or [] if isinstance(e, dict)]
+    ids = {e.get("playerId") for e in entries}
+    per_player = to_num(r["ctpPerPlayer"] if r.get("ctpPerPlayer") is not None else st.get("ctpPerPlayer"))
+    carry_in = to_num(r.get("ctpCarryIn"))
+    pot = len(entries) * per_player + carry_in
+    course = next((c for c in data.get("courses") or [] if isinstance(c, dict) and c.get("name") == r.get("course")), {})
+    holes = course.get("par3s") or sorted(int(h) for h in (r.get("ctp") or {}) if str(h).isdigit())
+    picks = r.get("ctp") or {}
+    winners = [(h, picks.get(str(h)) or picks.get(h)) for h in holes]
+    winners = [(h, pid) for h, pid in winners if pid and pid in ids]
+    per_hole = int(pot // len(winners)) if winners else 0
+    hp = data.get("housePot") or {}
+    pot_era = bool(hp.get("cfg") and str(r.get("date") or "") >= str(hp["cfg"].get("date") or "9999"))
+    return {"pot": pot, "perPlayer": per_player, "carryIn": carry_in, "field": len(entries), "perHole": per_hole,
+            "holes": [{"hole": h, "name": names.get(dict(winners).get(h), "") if h in dict(winners) else ""} for h in holes],
+            "left": pot - per_hole * len(winners), "leftTo": "house pot" if pot_era else "next event"}
+
+
 def tee_names(data, course):
     st = data.get("settings") or {}
     default = str(st.get("defaultTee") or "White")
@@ -285,6 +390,18 @@ class PublicHandler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "sign-up page missing"})
         if path.endswith("/health"):
             return self._send(200, {"ok": True})
+        if path.endswith("/handicap.js"):
+            try:
+                return self._send(200, HANDICAP_JS.read_bytes(), "text/javascript; charset=utf-8")
+            except FileNotFoundError:
+                return self._send(404, {"error": "missing"})
+        if path.endswith("/api/portal"):
+            given = (parse_qs(urlsplit(self.path).query).get("c") or [""])[0]
+            data = club_data()
+            code, _ = signup_config(data)
+            if not code or not hmac.compare_digest(given.strip().lower().encode(), code.lower().encode()):
+                return self._send(401, {"error": "wrong club code"})
+            return self._send(200, portal_view(data))
         if path.endswith("/api/event"):
             given = (parse_qs(urlsplit(self.path).query).get("c") or [""])[0]
             data = club_data()
@@ -312,8 +429,8 @@ class PublicHandler(BaseHTTPRequestHandler):
         code, _ = signup_config(data)
         if not code or not hmac.compare_digest(str(body.get("code", "")).strip().lower().encode(), code.lower().encode()):
             return self._send(401, {"error": "wrong club code"})
-        ev = next_event(data)
-        if not ev or body.get("date") != ev["date"]:
+        ev = upcoming_event(data, body.get("date"))
+        if not ev:
             return self._send(409, {"error": "that event isn't open for sign-up"})
         if not ev["open"]:
             return self._send(409, {"error": "sign-up for this event has closed; please contact Chris"})
@@ -336,7 +453,7 @@ class PublicHandler(BaseHTTPRequestHandler):
                             "at": datetime.now(timezone.utc).isoformat()})
             write_signups(all_)
         print(f"{datetime.now(timezone.utc).isoformat()} sign-up {status}: {name} for {ev['date']}", flush=True)
-        self._send(200, self._event_view(data))
+        self._send(200, portal_view(data) if body.get("portal") else self._event_view(data))
 
     def log_message(self, fmt, *args):
         pass

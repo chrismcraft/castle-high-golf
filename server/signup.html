@@ -5,143 +5,442 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1f5130">
-<title>Castle High Golf Club · Sign up</title>
+<title>Castle High Golf Club</title>
 <style>
-:root{--green:#1f5130;--green-soft:#e3efe6;--ink:#1c2420;--muted:#5d6a63;--line:#dde3dc;--bg:#f3f5f1;--card:#fff;--red:#a3322b;--red-soft:#f8e4e2}
+:root{--green:#1f5130;--green-soft:#e3efe6;--ink:#1c2420;--muted:#5d6a63;--line:#dde3dc;--bg:#f3f5f1;--card:#fff;--red:#a3322b;--red-soft:#f8e4e2;--gold:#8a6a12;--gold-soft:#f6efd9}
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
-header{background:var(--green);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px}
-header h1{margin:0;font-size:20px}
-header p{margin:2px 0 0;opacity:.85;font-size:14px}
-main{max-width:520px;margin:0 auto;padding:14px}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+header{background:var(--green);color:#fff;padding:calc(14px + env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));position:sticky;top:0;z-index:5}
+header .top{display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:19px;flex:1}
+header .me{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:20px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;max-width:50%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav{display:flex;gap:4px;margin-top:10px}
+nav a{flex:1;text-align:center;color:#fff;text-decoration:none;padding:10px 4px 11px;font-weight:600;font-size:15px;opacity:.72;border-bottom:3px solid transparent}
+nav a.on{opacity:1;border-bottom-color:#fff}
+main{max-width:1100px;margin:0 auto;padding:14px max(14px, env(safe-area-inset-right)) 14px max(14px, env(safe-area-inset-left))}
+.narrow{max-width:560px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-h2{margin:0 0 6px;font-size:18px}
+h2{margin:0 0 4px;font-size:18px}
+h3{margin:16px 0 6px;font-size:16px}
 .muted{color:var(--muted)}
 .small{font-size:14px}
+.tiny{font-size:12.5px}
 label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
-select{width:100%;font:inherit;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fafbf9;min-height:48px;color:inherit}
-input{width:100%;font:inherit;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fafbf9;min-height:48px}
-.row{display:flex;gap:10px;margin-top:14px}
-button{font:inherit;font-weight:600;border:0;border-radius:10px;min-height:50px;padding:0 16px;flex:1;cursor:pointer}
+select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fafbf9;min-height:48px;color:inherit}
+.row{display:flex;gap:10px;margin-top:12px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;min-height:48px;padding:0 16px;cursor:pointer}
+.row button{flex:1}
 .in{background:var(--green);color:#fff}
 .out{background:#fff;color:var(--red);border:1px solid var(--line)}
-button:disabled{opacity:.5}
+.link{background:none;color:var(--green);padding:0;min-height:0;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
 .msg{margin-top:12px;padding:10px 12px;border-radius:10px;font-size:15px}
 .ok{background:var(--green-soft);color:var(--green)}
 .bad{background:var(--red-soft);color:var(--red)}
-ol{margin:6px 0 0;padding-left:22px}
-li{padding:2px 0}
-.hidden{display:none}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:20px;vertical-align:1px}
+.pill.yes{background:var(--green-soft);color:var(--green)}
+.pill.no{background:var(--red-soft);color:var(--red)}
+.pill.closed{background:#eceeea;color:var(--muted)}
+.pill.next{background:var(--gold-soft);color:var(--gold)}
+.ev-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.names{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.names li{background:#f2f4f0;border-radius:8px;padding:3px 9px;font-size:14px}
+.names li .t{color:var(--muted);font-size:12.5px}
+details summary{cursor:pointer;color:var(--muted);font-size:14px;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 6px;border-bottom:1px solid #eef1ec;vertical-align:top}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.click{cursor:pointer}
+tr.click:hover td,tr.sel td{background:#f3f7f3}
+tr.me td{font-weight:600}
+tr.dim td{color:#9aa49e}
+tr.count td.diff{font-weight:700;color:var(--green)}
+.badge{display:inline-block;min-width:22px;height:22px;line-height:22px;border-radius:11px;background:var(--green);color:#fff;font-size:12px;text-align:center;font-weight:700}
+.big{font-size:40px;font-weight:700;line-height:1.1;color:var(--green)}
+.formula{background:#f6f8f4;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;font-variant-numeric:tabular-nums}
+.formula b{color:var(--green)}
+.steps{margin:6px 0 0;padding-left:22px}
+.steps li{margin:6px 0}
+.list-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid #eef1ec;cursor:pointer;text-decoration:none;color:inherit}
+.list-item:last-child{border-bottom:0}
+.list-item.sel{background:#f3f7f3;border-radius:8px}
+.chev{color:#b4bcb6;font-size:20px}
+.hidden{display:none!important}
+.split{display:block}
+.split>.side{display:block}
+.back{margin-bottom:10px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media (min-width:760px){
+  .split{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:16px;align-items:start}
+  .split>.side{position:sticky;top:120px;max-height:calc(100vh - 140px);overflow:auto}
+  .split .back{display:none}
+  .split.has-detail>.side,.split>.side{display:block}
+  .split.has-detail>.list,.split>.list{display:block}
+}
+@media (max-width:759px){
+  .split.has-detail>.list{display:none}
+  .split:not(.has-detail)>.side{display:none}
+}
 </style>
 </head>
 <body>
-<header><h1>Castle High Golf Club</h1><p>Tournament sign-up</p></header>
+<header>
+  <div class="top"><h1>Castle High Golf Club</h1><button class="me hidden" id="meBtn"></button></div>
+  <nav class="hidden" id="nav">
+    <a href="#schedule" data-tab="schedule">Schedule</a>
+    <a href="#results" data-tab="results">Results</a>
+    <a href="#handicaps" data-tab="handicaps">Handicaps</a>
+  </nav>
+</header>
 <main>
-  <div class="card hidden" id="codeCard">
+  <div class="narrow card hidden" id="codeCard">
     <h2>Club code</h2>
     <p class="small muted" style="margin:0">Enter the code from the club group chat.</p>
-    <input id="code" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+    <input id="code" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" style="margin-top:10px">
     <div class="row"><button class="in" id="codeGo">Continue</button></div>
     <div id="codeMsg"></div>
   </div>
-
-  <div class="card hidden" id="eventCard">
-    <h2 id="evTitle"></h2>
-    <div id="evWhen"></div>
-    <div class="small muted" id="evDeadline"></div>
-    <label for="name">Your name</label>
-    <input id="name" list="roster" autocomplete="name" placeholder="First and last name">
+  <div class="narrow card hidden" id="whoCard">
+    <h2>Who are you?</h2>
+    <p class="small muted" style="margin:0">So the site can show your sign-ups and your handicap. It's only remembered on this phone.</p>
+    <input id="who" list="roster" autocomplete="name" placeholder="First and last name" style="margin-top:10px">
     <datalist id="roster"></datalist>
-    <label for="tee">Tees</label>
-    <select id="tee"></select>
-    <div class="row">
-      <button class="in" id="btnIn">I'm in</button>
-      <button class="out" id="btnOut">Can't make it</button>
-    </div>
-    <div id="msg"></div>
+    <div class="row"><button class="in" id="whoGo">Save</button><button class="out" id="whoSkip" style="color:var(--muted)">Not now</button></div>
   </div>
-
-  <div class="card hidden" id="listCard">
-    <h2 id="listTitle"></h2>
-    <ol id="list"></ol>
-  </div>
-
-  <div class="card hidden" id="noneCard"><h2>No tournament open</h2><p class="muted" style="margin:0">There's no upcoming tournament on the schedule right now. Check back later.</p></div>
+  <div id="view"></div>
 </main>
+<script src="handicap.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const params = new URLSearchParams(location.search);
 let code = params.get("c") || localStorage.getItem("chSignupCode") || "";
-let ev = null, usualTee = {}, defTee = "White";
-/* The tee box: the one chosen last time on this phone, else the player's usual tee, else the club default */
-function pickTee(keep){
-  const sel = $("#tee"), names = [...sel.options].map(o => o.value);
-  const nm = $("#name").value.trim().toLowerCase();
-  const usual = Object.keys(usualTee).find(k => k.toLowerCase() === nm);
-  const want = [keep, localStorage.getItem("chSignupTee"), usual && usualTee[usual], defTee].find(v => v && names.includes(v));
-  if (want) sel.value = want;
-}
-const fmt = iso => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); };
-const show = (id, on) => $(id).classList.toggle("hidden", !on);
-function note(el, text, good){ el.innerHTML = ""; if (!text) return; const d = document.createElement("div"); d.className = "msg " + (good ? "ok" : "bad"); d.textContent = text; el.appendChild(d); }
+let D = null;                       // everything from the server
+let me = localStorage.getItem("chSignupName") || "";
+const flash = {};                   // per event date: message after a sign-up
+const expanded = new Set();         // later events opened to sign up
 
+/* ---------- formatting ---------- */
+const dateObj = iso => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); };
+const fmtLong = iso => dateObj(iso).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+const fmtShort = iso => dateObj(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit" });
+const fmtDay = iso => dateObj(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const idx = i => i == null ? "—" : (i < 0 ? "+" + (-i).toFixed(1) : i.toFixed(1));
+const chLabel = h => h == null ? "—" : (h < 0 ? "+" + (-h) : String(h));
+const n1 = v => (Math.round(v * 10) / 10).toFixed(1);
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+
+/* ---------- club data helpers (same rules as the scoring app) ---------- */
+function parseHcp(v){
+  v = String(v ?? "").trim();
+  if (v === "" || v === "-" || v === "—") return null;
+  const plus = v.startsWith("+"), n = parseFloat(v.replace("+", ""));
+  return isNaN(n) ? null : (plus ? -n : n);
+}
+const parseIndex = v => { const n = parseHcp(v); return n == null ? null : Math.round(n * 10) / 10; };
+const parseGross = v => { const n = parseInt(String(v ?? "").trim(), 10); return isNaN(n) ? null : n; };
+const isGuestEntry = e => e.guest != null ? !!e.guest : parseHcp(e.hcp) == null;
+const isMember = p => p.type !== "Guest";
+const genderOf = p => p && p.gender === "F" ? "F" : "M";
+const defTee = () => (D.settings && D.settings.defaultTee) || "White";
+const teeOf = p => (p && p.tee) || defTee();
+const courseByName = n => D.courses.find(c => c.name === n);
+const ratedTee = (course, tee, gender) => WHS.teeCourse(courseByName(course), tee || defTee(), gender);
+const playerByName = n => { const k = String(n || "").trim().toLowerCase(); return k ? D.players.find(p => p.name.toLowerCase() === k) : null; };
+const playerById = id => D.players.find(p => p.id === id);
+const meP = () => playerByName(me);
+
+function playerRounds(p, beforeDate){
+  const out = [];
+  D.rounds.forEach(r => {
+    if (beforeDate && r.date >= beforeDate) return;
+    const e = r.entries.find(x => x.playerId === p.id);
+    if (!e || isGuestEntry(e)) return;
+    const g = parseGross(e.gross);
+    if (g == null) return;
+    out.push({ date: r.date, course: r.course, tee: e.tee || defTee(), gender: genderOf(p), gross: g, holes: Array.isArray(e.holes) ? e.holes : null, hcp: parseHcp(e.hcp) });
+  });
+  (p.pastRounds || []).forEach(x => {
+    if (beforeDate && x.date >= beforeDate) return;
+    if (out.some(o => o.date === x.date)) return;
+    out.push({ date: x.date, course: x.course, tee: x.tee || "White", gender: genderOf(p), gross: x.gross, holes: Array.isArray(x.holes) ? x.holes : null, source: "Squabbit" });
+  });
+  return out;
+}
+const _hc = new Map();
+function hcpOf(p){
+  if (!_hc.has(p.id)) _hc.set(p.id, WHS.history(playerRounds(p), rd => ratedTee(rd.course, rd.tee, rd.gender), parseIndex(p.startIndex)));
+  return _hc.get(p.id);
+}
+const upcoming = () => D.events.filter(e => !e.played && e.date >= D.today);
+const nextEvent = () => upcoming()[0] || null;
+const roundOn = date => D.rounds.find(r => r.date === date);
+
+/* Net leaderboard, as the scoring app does it: members by gross − course handicap; guests by gross, listed after */
+function leaderboard(r){
+  const members = [], guests = [];
+  r.entries.forEach(e => {
+    const g = parseGross(e.gross), h = parseHcp(e.hcp);
+    const gross = g != null ? g : (e.grossOnly ?? null);
+    if (isGuestEntry(e)) { if (gross != null) guests.push({ name: e.name, gross, tee: e.tee }); return; }
+    const net = g != null && h != null ? g - h : (e.netOnly ?? null);
+    if (net == null && gross == null) return;
+    members.push({ name: e.name, gross, hcp: h, net, tee: e.tee });
+  });
+  members.sort((a, b) => (a.net ?? 999) - (b.net ?? 999) || (a.gross ?? 999) - (b.gross ?? 999));
+  let pos = 0;
+  members.forEach((m, i) => { if (i === 0 || m.net !== members[i - 1].net) pos = i + 1; m.pos = m.net == null ? "" : (members.filter(x => x.net === m.net).length > 1 ? "T" : "") + pos; });
+  guests.sort((a, b) => a.gross - b.gross);
+  return { members, guests };
+}
+
+/* ---------- loading ---------- */
+function note(text, good){ return text ? `<div class="msg ${good ? "ok" : "bad"}">${esc(text)}</div>` : ""; }
 async function load(){
-  if (!code){ show("#codeCard", true); return; }
+  if (!code){ showCode(""); return; }
   let res, data;
-  try { res = await fetch("api/event?c=" + encodeURIComponent(code), { cache: "no-store" }); data = await res.json(); }
-  catch(e){ show("#codeCard", true); note($("#codeMsg"), "Couldn't reach the sign-up server. Please try again in a bit."); return; }
-  if (res.status === 401){ localStorage.removeItem("chSignupCode"); show("#codeCard", true); show("#eventCard", false); show("#listCard", false); note($("#codeMsg"), code ? "That code didn't work. Check the group chat for the current one." : ""); return; }
+  try { res = await fetch("api/portal?c=" + encodeURIComponent(code), { cache: "no-store" }); data = await res.json(); }
+  catch(e){ showCode("Couldn't reach the club server. Please try again in a bit."); return; }
+  if (res.status === 401){ localStorage.removeItem("chSignupCode"); showCode(code ? "That code didn't work. Check the group chat for the current one." : ""); return; }
+  if (!res.ok){ showCode(data.error || "Something went wrong."); return; }
   localStorage.setItem("chSignupCode", code);
-  if (params.get("c")) history.replaceState(null, "", location.pathname);   // keep the code out of shared screenshots
-  show("#codeCard", false);
-  render(data);
+  if (params.get("c")) history.replaceState(null, "", location.pathname + location.hash);   // keep the code out of shared screenshots
+  $("#codeCard").classList.add("hidden");
+  setData(data);
+  if (!me && !sessionStorage.getItem("chWhoSkipped")) askWho();
+  route();
 }
-function render(data){
-  ev = data.event;
-  show("#noneCard", !ev); show("#eventCard", !!ev); show("#listCard", !!ev);
-  if (!ev) return;
-  $("#evTitle").textContent = ev.course;
-  $("#evWhen").textContent = fmt(ev.date) + (ev.teeTime ? " · first tee " + ev.teeTime : "");
-  $("#evDeadline").textContent = ev.open ? "Sign up by " + fmt(ev.deadline) + "." : "Sign-up closed on " + fmt(ev.deadline) + ". Contact Chris to make changes.";
-  $("#btnIn").disabled = $("#btnOut").disabled = !ev.open;
+function showCode(msg){
+  $("#codeCard").classList.remove("hidden"); $("#nav").classList.add("hidden"); $("#view").innerHTML = "";
+  $("#codeMsg").innerHTML = note(msg);
+}
+function setData(data){
+  D = data; _hc.clear();
+  $("#nav").classList.remove("hidden");
   const dl = $("#roster"); dl.innerHTML = "";
-  (data.roster || []).forEach(n => { const o = document.createElement("option"); o.value = n; dl.appendChild(o); });
-  if (!$("#name").value) $("#name").value = localStorage.getItem("chSignupName") || "";
-  usualTee = data.usualTee || {}; defTee = data.defaultTee || "White";
-  const sel = $("#tee"), keep = sel.value;
-  sel.innerHTML = "";
-  (data.tees || [defTee]).forEach(n => { const o = document.createElement("option"); o.value = o.textContent = n; sel.appendChild(o); });
-  pickTee(keep);
-  const names = data.signedUp || [];
-  $("#listTitle").textContent = names.length ? `Signed up (${names.length})` : "Nobody has signed up yet";
-  const ol = $("#list"); ol.innerHTML = "";
-  names.forEach(n => { const li = document.createElement("li"); li.textContent = n; ol.appendChild(li); });
+  D.players.filter(p => !p.archived).map(p => p.name).sort().forEach(n => { const o = document.createElement("option"); o.value = n; dl.appendChild(o); });
+  updateMe();
 }
-async function send(status){
-  const name = $("#name").value.trim();
-  if (name.length < 2) return note($("#msg"), "Please enter your name.");
-  $("#btnIn").disabled = $("#btnOut").disabled = true;
-  try {
-    const tee = $("#tee").value;
-    const res = await fetch("api/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, date: ev.date, name, status, tee }) });
-    const data = await res.json();
-    if (!res.ok){ note($("#msg"), data.error || "Something went wrong. Please try again."); }
-    else {
-      localStorage.setItem("chSignupName", name);
-      localStorage.setItem("chSignupTee", tee);
-      render(data);
-      note($("#msg"), status === "in" ? `You're signed up from the ${tee} tees, ${name.split(" ")[0]}. See you on ${fmt(ev.date)}!` : "Got it, you're marked as not playing.", true);
-    }
-  } catch(e){ note($("#msg"), "Couldn't reach the sign-up server. Please try again in a bit."); }
-  $("#btnIn").disabled = $("#btnOut").disabled = !(ev && ev.open);
+function updateMe(){
+  const b = $("#meBtn"); b.classList.remove("hidden");
+  b.textContent = me ? me.split(" ")[0] + " ▾" : "Who are you?";
 }
-let lastName = "";
-$("#name").addEventListener("change", () => { const n = $("#name").value.trim().toLowerCase(); if (n === lastName) return; lastName = n; localStorage.removeItem("chSignupTee"); pickTee(); });
-$("#btnIn").onclick = () => send("in");
-$("#btnOut").onclick = () => send("out");
+function askWho(){ $("#who").value = me; $("#whoCard").classList.remove("hidden"); window.scrollTo(0, 0); }
+$("#meBtn").onclick = askWho;
+$("#whoGo").onclick = () => {
+  const v = $("#who").value.replace(/\s+/g, " ").trim();
+  if (v.length < 2) return;
+  const p = playerByName(v);
+  me = p ? p.name : v;
+  localStorage.setItem("chSignupName", me);
+  $("#whoCard").classList.add("hidden"); updateMe(); route();
+};
+$("#who").addEventListener("keydown", e => { if (e.key === "Enter") $("#whoGo").click(); });
+$("#whoSkip").onclick = () => { sessionStorage.setItem("chWhoSkipped", "1"); $("#whoCard").classList.add("hidden"); };
 $("#codeGo").onclick = () => { code = $("#code").value.trim(); load(); };
 $("#code").addEventListener("keydown", e => { if (e.key === "Enter") $("#codeGo").click(); });
+
+/* ---------- routing: #schedule, #results/2026-10-03, #handicaps/<player id> ---------- */
+function route(){
+  if (!D) return;
+  const [tab, arg] = (location.hash.slice(1) || "schedule").split("/").map(decodeURIComponent);
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
+  if (tab === "results") renderResults(arg);
+  else if (tab === "handicaps") renderHandicaps(arg);
+  else renderSchedule();
+}
+window.addEventListener("hashchange", () => { route(); if (window.innerWidth < 760) window.scrollTo(0, 0); });
+
+/* ---------- Schedule ---------- */
+function myStatus(ev){
+  if (!me) return null;
+  const k = me.toLowerCase();
+  const s = (ev.signedUp || []).find(x => x.name.toLowerCase() === k);
+  if (s) return { status: "in", tee: s.tee };
+  if ((ev.declined || []).some(n => n.toLowerCase() === k)) return { status: "out" };
+  return null;
+}
+function teeChoices(ev){
+  const p = meP(), c = courseByName(ev.course);
+  const forMe = c ? WHS.teesFor(c, genderOf(p)) : [];
+  const all = ev.tees && ev.tees.length ? ev.tees : [defTee()];
+  const list = all.filter(t => !forMe.length || forMe.includes(t));
+  return list.length ? list : all;
+}
+function pickTee(ev){
+  const names = teeChoices(ev), st = myStatus(ev), p = meP();
+  return [st && st.tee, p ? p.tee : localStorage.getItem("chSignupTee"), defTee()].find(v => v && names.includes(v)) || names[0];
+}
+function expectedCH(ev, tee){
+  const p = meP();
+  if (!p || !isMember(p)) return null;
+  const c = ratedTee(ev.course, tee, genderOf(p));
+  const h = hcpOf(p);
+  return c && h.index != null ? WHS.courseHandicap(h.index, c) : null;
+}
+function renderSchedule(){
+  const up = upcoming(), past = D.events.filter(e => e.played || e.date < D.today).reverse();
+  let html = `<div class="narrow">`;
+  if (!up.length) html += `<div class="card"><h2>No upcoming tournaments</h2><p class="muted" style="margin:0">Nothing is on the schedule yet. Check back later.</p></div>`;
+  up.forEach((ev, i) => {
+    const st = myStatus(ev), tees = teeChoices(ev), tee = pickTee(ev), ch = expectedCH(ev, tee);
+    const status = !ev.open ? `<span class="pill closed">Sign-up closed</span>` : st ? (st.status === "in" ? `<span class="pill yes">You're in</span>` : `<span class="pill no">Not playing</span>`) : (i === 0 ? `<span class="pill next">Next up</span>` : "");
+    const ins = ev.signedUp || [], outs = ev.declined || [];
+    if (i > 0 && !expanded.has(ev.date)){
+      html += `<div class="card ev" data-date="${esc(ev.date)}"><div class="ev-head"><div><h2>${esc(ev.course)}</h2><div class="small">${esc(fmtLong(ev.date))}${ev.teeTime ? " · " + esc(ev.teeTime) : ""}</div><div class="small muted">${ins.length ? plural(ins.length, "player") + " signed up" : "Nobody signed up yet"}</div></div><div>${status}</div></div>
+        <div class="row" style="margin-top:8px"><button class="out" style="color:var(--green)" data-act="open">${ev.open ? (st ? "Change or see who's playing" : "Sign up or decline") : "See who's playing"}</button></div></div>`;
+      return;
+    }
+    html += `<div class="card ev" data-date="${esc(ev.date)}">
+      <div class="ev-head"><div><h2>${esc(ev.course)}</h2><div>${esc(fmtLong(ev.date))}${ev.teeTime ? " · first tee " + esc(ev.teeTime) : ""}</div></div><div>${status}</div></div>
+      <div class="small muted">${ev.open ? "Sign up by " + esc(fmtLong(ev.deadline)) + "." : "Sign-up closed " + esc(fmtLong(ev.deadline)) + ". Contact Chris to make changes."}</div>
+      ${ev.open ? `
+        ${me ? `<div class="small" style="margin-top:10px">Signing up as <b>${esc(me)}</b> · <button class="link small" data-act="who">change</button></div>` : `<label>Your name</label><input class="nm" list="roster" autocomplete="name" placeholder="First and last name">`}
+        <label>Tees</label>
+        <select class="tee">${tees.map(t => `<option${t === tee ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+        <div class="small muted chline" style="margin-top:6px">${ch != null ? `Your course handicap from these tees: <b>${chLabel(ch)}</b>` : ""}</div>
+        <div class="row"><button class="in" data-act="in">${st && st.status === "in" ? "Update" : "I'm in"}</button><button class="out" data-act="out">Can't make it</button></div>` : ""}
+      <div class="fl">${flash[ev.date] ? note(flash[ev.date][0], flash[ev.date][1]) : ""}</div>
+      <h3>${ins.length ? `Playing (${ins.length})` : "Nobody has signed up yet"}</h3>
+      ${ins.length ? `<ul class="names">${ins.map(x => `<li>${esc(x.name)}${x.tee && x.tee !== defTee() ? ` <span class="t">${esc(x.tee)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+      ${outs.length ? `<details><summary>Can't make it (${outs.length})</summary><ul class="names">${outs.map(n => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
+    </div>`;
+  });
+  if (past.length){
+    html += `<div class="card"><h2>Past tournaments</h2>${past.map(ev => `<a class="list-item" href="#results/${esc(ev.date)}"><div><div>${esc(ev.course)}</div><div class="small muted">${esc(fmtDay(ev.date))}${roundOn(ev.date) ? "" : " · no results"}</div></div><span class="chev">›</span></a>`).join("")}</div>`;
+  }
+  html += `</div>`;
+  $("#view").innerHTML = html;
+  document.querySelectorAll(".ev").forEach(card => {
+    const ev = D.events.find(e => e.date === card.dataset.date);
+    const sel = card.querySelector(".tee");
+    if (sel) sel.onchange = () => { const ch = expectedCH(ev, sel.value); card.querySelector(".chline").innerHTML = ch != null ? `Your course handicap from these tees: <b>${chLabel(ch)}</b>` : ""; };
+    card.querySelectorAll("button[data-act]").forEach(b => b.onclick = () => b.dataset.act === "who" ? askWho() : b.dataset.act === "open" ? (expanded.add(ev.date), renderSchedule()) : send(ev, card, b.dataset.act));
+  });
+}
+async function send(ev, card, status){
+  const nm = card.querySelector(".nm");
+  let name = me;
+  if (nm){ name = nm.value.replace(/\s+/g, " ").trim(); }
+  if (name.length < 2){ card.querySelector(".fl").innerHTML = note("Please enter your name."); return; }
+  const tee = card.querySelector(".tee").value;
+  card.querySelectorAll("button[data-act]").forEach(b => b.disabled = true);
+  try {
+    const res = await fetch("api/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, date: ev.date, name, status, tee, portal: true }) });
+    const data = await res.json();
+    if (!res.ok){ flash[ev.date] = [data.error || "Something went wrong. Please try again.", false]; card.querySelector(".fl").innerHTML = note(flash[ev.date][0]); card.querySelectorAll("button[data-act]").forEach(b => b.disabled = false); return; }
+    const p = playerByName(name);
+    me = p ? p.name : name;
+    localStorage.setItem("chSignupName", me);
+    localStorage.setItem("chSignupTee", tee);
+    expanded.add(ev.date);
+    flash[ev.date] = [status === "in" ? `You're signed up from the ${tee} tees, ${me.split(" ")[0]}. See you on ${fmtDay(ev.date)}!` : "Got it, you're marked as not playing.", true];
+    setData(data); route();
+  } catch(e){
+    card.querySelector(".fl").innerHTML = note("Couldn't reach the club server. Please try again in a bit.");
+    card.querySelectorAll("button[data-act]").forEach(b => b.disabled = false);
+  }
+}
+
+/* ---------- Results ---------- */
+function renderResults(date){
+  const played = D.events.filter(e => roundOn(e.date)).reverse();
+  if (!date && window.innerWidth >= 760 && played.length) date = played[0].date;
+  const r = date && roundOn(date);
+  let side = "";
+  if (r){
+    const lb = leaderboard(r), mine = (me || "").toLowerCase();
+    const ctp = r.ctp || {}, holes = ctp.holes || [];
+    const money = v => "$" + (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    side = `<div class="card">
+      <button class="link back" onclick="location.hash='#results'">‹ All results</button>
+      <h2>${esc(r.course)}</h2><div class="muted">${esc(fmtLong(r.date))}</div>
+      ${lb.members.length ? `<h3>Net results</h3><div class="scroll"><table><tr><th>Pos</th><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th></tr>
+        ${lb.members.map(m => `<tr class="${m.name.toLowerCase() === mine ? "me" : ""}"><td>${esc(m.pos)}</td><td>${esc(m.name)}${m.tee && m.tee !== defTee() ? ` <span class="tiny muted">${esc(m.tee)}</span>` : ""}</td><td class="num">${m.gross ?? "—"}</td><td class="num">${chLabel(m.hcp)}</td><td class="num"><b>${m.net ?? "—"}</b></td></tr>`).join("")}</table></div>` : ""}
+      ${lb.guests.length ? `<h3>Guests</h3><table><tr><th>Player</th><th class="num">Gross</th></tr>${lb.guests.map(g => `<tr><td>${esc(g.name)}</td><td class="num">${g.gross}</td></tr>`).join("")}</table>` : ""}
+      ${holes.length ? `<h3>Closest to the pin</h3>
+        <p class="small muted" style="margin:0 0 6px">Pot ${money(ctp.pot)}: ${money(ctp.perPlayer)} × ${ctp.field} players${ctp.carryIn ? ` + ${money(ctp.carryIn)} carried in` : ""}, split across the holes with a winner${ctp.perHole ? `, <b>${money(ctp.perHole)} per hole</b>` : ""}.</p>
+        <table><tr><th>Hole</th><th>Winner</th><th class="num">Won</th></tr>${holes.map(x => `<tr class="${x.name && x.name.toLowerCase() === mine ? "me" : ""}"><td>${esc(x.hole)}</td><td>${x.name ? esc(x.name) : `<span class="muted">No winner</span>`}</td><td class="num">${x.name ? money(ctp.perHole) : "—"}</td></tr>`).join("")}</table>
+        ${ctp.left ? `<p class="small muted" style="margin:8px 0 0">${money(ctp.left)} left over goes to the ${esc(ctp.leftTo)}.</p>` : ""}` : ""}
+    </div>`;
+  } else if (date) {
+    side = `<div class="card"><button class="link back" onclick="location.hash='#results'">‹ All results</button><p class="muted" style="margin:0">No results for that date.</p></div>`;
+  }
+  const list = `<div class="card"><h2>Results</h2>${played.length ? played.map(e => `<a class="list-item${e.date === date ? " sel" : ""}" href="#results/${esc(e.date)}"><div><div>${esc(e.course)}</div><div class="small muted">${esc(fmtDay(e.date))} · ${plural(roundOn(e.date).entries.length, "player")}</div></div><span class="chev">›</span></a>`).join("") : `<p class="muted" style="margin:0">No tournaments have been played yet.</p>`}</div>`;
+  $("#view").innerHTML = `<div class="split${r || date ? " has-detail" : ""}"><div class="list">${list}</div><div class="side">${side}</div></div>`;
+}
+
+/* ---------- Handicaps ---------- */
+function renderHandicaps(id){
+  const members = D.players.filter(p => isMember(p) && !p.archived).sort((a, b) => a.name.localeCompare(b.name));
+  const mp = meP();
+  if (!id && window.innerWidth >= 760) id = (mp && isMember(mp) ? mp : members[0] || {}).id;
+  const p = id && playerById(id);
+  const list = `<div class="card"><h2>Handicaps</h2>
+    <p class="small muted" style="margin:0 0 6px">Worked out the World Handicap System way from club tournament rounds. Tap a name to see how.</p>
+    ${mp && isMember(mp) && mp.id !== id ? `<button class="link small" onclick="location.hash='#handicaps/${esc(mp.id)}'">See mine</button>` : ""}
+    <table><tr><th>Player</th><th class="num">Index</th><th class="num">Rounds</th></tr>
+    ${members.map(x => { const h = hcpOf(x); return `<tr class="click${x.id === id ? " sel" : ""}${mp && x.id === mp.id ? " me" : ""}" data-id="${esc(x.id)}"><td>${esc(x.name)}</td><td class="num">${idx(h.index)}${h.provisional && h.index != null ? ` <span class="tiny muted">start</span>` : ""}</td><td class="num">${h.rounds}</td></tr>`; }).join("")}
+    </table></div>`;
+  $("#view").innerHTML = `<div class="split${p ? " has-detail" : ""}"><div class="list">${list}</div><div class="side">${p ? playerDetail(p) : ""}</div></div>`;
+  document.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => { location.hash = "#handicaps/" + tr.dataset.id; });
+}
+function playerDetail(p){
+  const h = hcpOf(p), g = genderOf(p), ev = nextEvent();
+  const scored = h.rows.filter(r => r.diff != null), skipped = h.rows.filter(r => r.skipped);
+  const win = scored.slice(-20), counted = win.filter(r => r.counted);
+  const n = win.length, TABLE = { 3: [1, -2], 4: [1, -1], 5: [1, 0], 6: [2, -1], 7: [2, 0], 8: [2, 0], 9: [3, 0], 10: [3, 0], 11: [3, 0], 12: [4, 0], 13: [4, 0], 14: [4, 0], 15: [5, 0], 16: [5, 0], 17: [6, 0], 18: [6, 0], 19: [7, 0], 20: [8, 0] };
+  let html = `<div class="card"><button class="link back" onclick="location.hash='#handicaps'">‹ All players</button>
+    <h2>${esc(p.name)}</h2>
+    <div class="big">${idx(h.index)}</div>
+    <div class="muted small">${h.index == null ? "No handicap index yet" : h.provisional ? "Starting index, carried over from Squabbit" : `Handicap index from ${plural(h.rounds, "club round")}`}</div>`;
+  // Course handicap for the next event
+  if (ev && h.index != null){
+    const tee = (() => { const s = (ev.signedUp || []).find(x => x.name.toLowerCase() === p.name.toLowerCase()); return (s && s.tee) || teeOf(p); })();
+    const c = ratedTee(ev.course, tee, g);
+    if (c){
+      const par = WHS.coursePar(c), ch = WHS.courseHandicap(h.index, c);
+      html += `<h3>Next tournament: ${esc(ev.course)}, ${esc(fmtDay(ev.date))}</h3>
+        <div>Course handicap from the ${esc(c.tee)} tees${g === "F" ? " (women's)" : ""}: <b>${chLabel(ch)}</b></div>
+        <div class="formula">Index × Slope ÷ 113 + (Rating − Par)<br>${idx(h.index)} × ${c.slope} ÷ 113 + (${c.rating.toFixed(1)} − ${par}) = ${n1(h.index * c.slope / 113 + c.rating - par)} → <b>${chLabel(ch)}</b></div>`;
+    }
+  }
+  // How the index is worked out
+  html += `<h3>How the index is worked out</h3>`;
+  if (!scored.length){
+    html += `<p class="small" style="margin:0">${h.index != null ? `There are no rated club rounds for ${esc(p.name.split(" ")[0])} yet, so the starting index of ${idx(h.index)} is used.` : "There are no rated club rounds yet."} After 3 rounds the club's own index takes over.</p>`;
+  } else {
+    const last = scored[scored.length - 1], lc = ratedTee(last.course, last.tee, last.gender);
+    html += `<ol class="steps small">
+      <li><b>Adjusted gross.</b> Each round's score is capped at net double bogey on every hole (par + 2 + any strokes received), so one blow-up hole can't spoil the index. Rounds without hole-by-hole scores use the gross as it is.</li>
+      <li><b>Score differential</b> for each round: how the score compares to what a scratch golfer is expected to shoot on that course.
+        <div class="formula">113 ÷ Slope × (Adjusted gross − Rating)<br>Latest round, ${esc(last.course)} ${esc(fmtShort(last.date))}:<br>113 ÷ ${lc.slope} × (${last.ags} − ${lc.rating.toFixed(1)}) = <b>${last.diff.toFixed(1)}</b></div></li>
+      <li><b>Best of the most recent.</b> Only the last 20 rounds count. ${n >= 20 ? "The best 8 differentials of those 20 are averaged." : n >= 3 ? `With ${n} rounds, the best ${TABLE[n][0]} ${TABLE[n][0] === 1 ? "is" : "are"} used${TABLE[n][1] ? `, then ${-TABLE[n][1]} is taken off` : ""}. (With 20 rounds it's the best 8.)` : `It takes 3 rounds to get an index${h.index != null ? `; until then the starting index of ${idx(h.index)} is used` : ""}.`}
+        ${counted.length ? `<div class="formula">(${counted.map(r => r.diff.toFixed(1)).join(" + ")}) ÷ ${counted.length} = ${n1(counted.reduce((a, r) => a + r.diff, 0) / counted.length)}${n >= 3 && TABLE[n][1] ? ` − ${-TABLE[n][1]}` : ""} → <b>${idx(h.index)}</b></div>` : ""}</li>
+    </ol>`;
+  }
+  // Round history
+  if (h.rows.length){
+    html += `<h3>Round history</h3><p class="tiny muted" style="margin:0 0 6px"><span class="badge">✓</span> counts toward the index now · Adj = adjusted gross${scored.some(r => r.capped) ? " (* capped at net double bogey)" : ""} · grey rounds are older than the last 20 · small numbers under the course are its rating / slope</p>
+    <div class="scroll"><table><tr><th>Date</th><th>Course</th><th class="num">Gross</th><th class="num">Adj</th><th class="num">Diff</th><th></th></tr>
+    ${[...h.rows].reverse().map(r => {
+      const c = r.skipped ? null : ratedTee(r.course, r.tee, r.gender);
+      return `<tr class="${r.counted ? "count" : ""}${r.diff != null && !r.inWindow ? " dim" : ""}">
+        <td style="white-space:nowrap">${esc(fmtShort(r.date))}${r.source ? `<div class="tiny muted">${esc(r.source)}</div>` : ""}</td>
+        <td>${esc(r.course.replace(/ (GC|CC)$/, ""))}${r.tee && r.tee !== defTee() ? ` <span class="tiny muted">${esc(r.tee)}</span>` : ""}${c ? `<div class="tiny muted">${c.rating.toFixed(1)} / ${c.slope}</div>` : ""}</td>
+        <td class="num">${r.gross ?? "—"}</td>
+        <td class="num">${r.ags != null ? r.ags + (r.capped ? "*" : "") : "—"}</td>
+        <td class="num diff">${r.diff != null ? r.diff.toFixed(1) : `<span class="tiny muted">${esc(r.skipped)}</span>`}</td>
+        <td>${r.counted ? `<span class="badge">✓</span>` : ""}</td></tr>`;
+    }).join("")}</table></div>`;
+    if (skipped.length) html += `<p class="tiny muted">${plural(skipped.length, "round")} can't be used because the course or tee has no rating yet.</p>`;
+  }
+  return html + `</div>`;
+}
+
 load();
 </script>
 </body>

@@ -33,11 +33,11 @@ A small Python service in Docker that keeps one shared copy of the scoring app's
 
 6. **Connect the app.** On the device with the most up-to-date data first (your iPhone): Settings → **Sync with home server**, paste the address (ending in `/golf`) and the password, tap **Connect**. Then do the same on the iPad. The iPad picks up everything from the Mini.
 
-## Player sign-up page (public, optional)
+## Players' website (public, optional)
 
-Players who aren't on your Tailscale can sign themselves up for the next event on a small public page this server provides. It runs on its own port (8790), separate from sync, and it can only show the next event, the roster names and who's signed up, and record a sign-up. Everything else stays private on your tailnet. Players need the club code you set in the app.
+Players who aren't on your Tailscale get a small public website from this server, on its own port (8790), separate from sync. With the club code you set in the app they can see the whole schedule, sign up for (or decline) any upcoming event, see past results with closest-to-the-pin winnings, and see everyone's handicap index with the rounds behind it and how it was worked out. It shows no payments, green fees, phone numbers or scorecard photos, and it can't change anything except sign-ups. Sync stays private on your tailnet.
 
-1. **Update the server.** Copy the new `app.py`, `signup.html`, `Dockerfile` and `docker-compose.yml` from this folder into your folder on the Mini (keep your `.env` and `data`), then:
+1. **Update the server.** Copy the new `app.py`, `signup.html`, `handicap.js`, `Dockerfile` and `docker-compose.yml` from this folder into your folder on the Mini (keep your `.env` and `data`), then:
    ```sh
    docker compose up -d --build
    curl http://127.0.0.1:8790/health      # should print {"ok": true}
@@ -56,7 +56,7 @@ Players who aren't on your Tailscale can sign themselves up for the next event o
 
 3. **Turn it on in the app.** Settings → **Player sign-up**: choose a club code, how many days before the event sign-up closes (3 = the Wednesday before a Saturday), and paste the address from step 2. The page picks this up the next time the app syncs.
 
-4. **Invite players.** Tap **Copy invite** and paste it in the group chat. It always offers the next event on the schedule that hasn't been played. Sign-ups show on the round's **Field** tab, with a button to add them all.
+4. **Invite players.** Tap **Copy invite** and paste it in the group chat. The same link opens the players' website. Sign-ups show on the round's **Field** tab, with a button to add them all.
 
 - Sign-ups are saved in `data/signups.json`.
 - To change who can sign up, change the club code in the app; old links stop working.
