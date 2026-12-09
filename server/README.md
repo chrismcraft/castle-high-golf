@@ -37,6 +37,8 @@ A small Python service in Docker that keeps one shared copy of the scoring app's
 
 Players who aren't on your Tailscale get a small public website from this server, on its own port (8790), separate from sync. With the club code you set in the app they can see the whole schedule, sign up for (or decline) any upcoming event, see past results with closest-to-the-pin winnings, and see everyone's handicap index with the rounds behind it and how it was worked out. It shows no payments, green fees, phone numbers or scorecard photos, and it can't change anything except sign-ups. Sync stays private on your tailnet.
 
+Members pick their own name from the roster (typed names aren't accepted). Anyone else signs up as a guest with their name and the member who invited them; their request shows as "waiting for approval" until a host approves it. Hosts tap **Approve guests** at the bottom of the Schedule and enter the **Host PIN** you set in the app (Settings → Player sign-up). You can also approve or decline on the round's Field tab. Only approved guests reach your sign-up list.
+
 1. **Update the server.** Copy the new `app.py`, `signup.html`, `handicap.js`, `Dockerfile` and `docker-compose.yml` from this folder into your folder on the Mini (keep your `.env` and `data`), then:
    ```sh
    docker compose up -d --build

@@ -849,7 +849,7 @@ async function fetchSignups(date, force){
     if (!res.ok) throw new Error(res.status === 404 ? "update the home server to use sign-ups" : "server said " + res.status);
     const d = await res.json();
     const list = d.signups[date] || [];
-    signupCache[date] = { names: list.map(e => e.name), tees: Object.fromEntries(list.map(e => [e.name, e.tee || ""])), withdrawn: d.withdrawn[date] || [], at: Date.now() };
+    signupCache[date] = { names: list.map(e => e.name), tees: Object.fromEntries(list.map(e => [e.name, e.tee || ""])), withdrawn: d.withdrawn[date] || [], pending: (d.pending || {})[date] || [], at: Date.now() };
   } catch(e){
     signupCache[date] = { names: c ? c.names : null, withdrawn: c ? c.withdrawn : [], at: Date.now(), error: e.message || "can't reach the home server" };
   }
@@ -869,6 +869,7 @@ function renderSignupCard(r, inRound){
     <div class="row"><h2 class="grow" style="margin:0">Signed up online</h2><span class="pill">${c.names.length}</span><button class="btn sm" data-act="refreshSignups">↻</button></div>
     ${c.names.length ? `<ul class="list" style="margin-top:8px">${rows.map(x => `<li><span class="grow">${esc(x.n)}${!x.p ? ` <span class="pill warn">new</span>` : ""}${c.tees && c.tees[x.n] && c.tees[x.n] !== defaultTee() ? ` <span class="small muted">${esc(c.tees[x.n])}</span>` : ""}</span>${x.inField ? `<span class="pill ok">in field</span>` : `<span class="small muted">not added</span>`}</li>`).join("")}</ul>`
       : `<p class="small muted" style="margin:6px 0 0">Nobody has signed up for ${esc(fmtDate(r.date))} yet.</p>`}
+    ${(c.pending || []).length ? `<h3>Guests asking to play</h3><ul class="list">${c.pending.map(g => `<li><span class="grow">${esc(g.name)}<br><span class="small muted">invited by ${esc(g.referredBy || "?")}</span></span><button class="btn sm primary" data-act="guestDecision" data-key="${esc(g.key)}" data-v="1">Approve</button> <button class="btn sm" data-act="guestDecision" data-key="${esc(g.key)}" data-v="0">Decline</button></li>`).join("")}</ul>` : ""}
     ${left.length ? `<p class="small" style="margin:8px 0 0"><span class="pill bad">Withdrew</span> ${left.map(e => esc(e.name)).join(", ")} signed up as not playing but ${left.length === 1 ? "is" : "are"} in the field.</p>` : ""}
     ${missing.length ? `<button class="btn primary block" data-act="addSignups" style="margin-top:10px">Add ${missing.length} signed-up player${missing.length === 1 ? "" : "s"} to the field</button>` : ""}
     ${rows.some(x => !x.p) ? `<p class="small muted" style="margin:6px 0 0">Names not on the roster are added as guests. Change them to members on the Players tab.</p>` : ""}
@@ -1482,10 +1483,11 @@ function renderSettings(){
   </div>
   <div class="card">
     <h2>Player sign-up</h2>
-    <p class="small muted" style="margin:0 0 10px">Players sign themselves up for the next event on a public page served by your Mac Mini. They need the club code, so only people from the group chat can use it. Sign-ups show on the round's Field tab.</p>
+    <p class="small muted" style="margin:0 0 10px">Players sign up for events, see results and see handicaps on a public website served by your Mac Mini. They need the club code, so only people from the group chat can use it. Members pick their name from the roster; guests ask to play and name the member who invited them. Hosts approve guests on the site with the host PIN, or you can on the round's Field tab, where sign-ups show.</p>
     <div class="grid2">
       <div><label class="f">Club code</label><input data-sf="signupCode" value="${esc(S.settings.signupCode)}" placeholder="e.g. birdie26" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       <div><label class="f">Closes days before</label><input inputmode="numeric" data-sf="signupCloseDays" value="${esc(S.settings.signupCloseDays)}" placeholder="3"></div>
+      <div><label class="f">Host PIN (approves guests)</label><input inputmode="numeric" data-sf="hostPin" value="${esc(S.settings.hostPin || "")}" placeholder="at least 4 digits" autocomplete="off"></div>
     </div>
     <label class="f" style="margin-top:8px">Public sign-up address</label>
     <input data-sf="signupUrl" value="${esc(S.settings.signupUrl)}" placeholder="https://sloth.your-tailnet.ts.net:8443" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -1679,6 +1681,15 @@ document.addEventListener("click", ev => {
       ui.editPlayerId = null; save(); render(); break;
     }
     case "refreshSignups": fetchSignups(r.date, true); toast("Checking sign-ups…"); break;
+    case "guestDecision": {
+      const cfg = syncCfg(), approve = b.dataset.v === "1";
+      b.disabled = true;
+      fetch(cfg.url + "/api/signups/decision", { method: "POST", headers: { "Authorization": "Bearer " + (cfg.token || ""), "Content-Type": "application/json" }, body: JSON.stringify({ date: r.date, key: b.dataset.key, approve }) })
+        .then(res => res.json().then(d => { toast(res.ok ? (approve ? "Approved " : "Declined ") + d.name : (d.error || "Couldn't save that")); }))
+        .catch(() => toast("Couldn't reach the home server"))
+        .finally(() => fetchSignups(r.date, true));
+      break;
+    }
     case "addSignups": {
       const c = signupCache[r.date]; if (!c || !c.names) return;
       let added = 0;

@@ -67,6 +67,9 @@ tr.count td.diff{font-weight:700;color:var(--green)}
 .list-item:last-child{border-bottom:0}
 .list-item.sel{background:#f3f7f3;border-radius:8px}
 .chev{color:#b4bcb6;font-size:20px}
+.hostrow{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #eef1ec}
+.hostrow>div{flex:1}
+button.sm{min-height:38px;padding:0 12px;font-size:14px}
 .hidden{display:none!important}
 .split{display:block}
 .split>.side{display:block}
@@ -127,6 +130,7 @@ const params = new URLSearchParams(location.search);
 let code = params.get("c") || localStorage.getItem("chSignupCode") || "";
 let D = null;                       // everything from the server
 let me = localStorage.getItem("chSignupName") || "";
+let hostPin = localStorage.getItem("chHostPin") || "";
 let guestInfo = JSON.parse(localStorage.getItem("chGuest") || "null");   // { name, referredBy } when this phone belongs to a guest
 const flash = {};                   // per event date: message after a sign-up
 const expanded = new Set();         // later events opened to sign up
@@ -289,6 +293,7 @@ function myStatus(ev){
   if (s) return { status: "in", tee: s.tee };
   const pd = (ev.pending || []).find(x => x.name.toLowerCase() === k);
   if (pd) return { status: "pending", tee: pd.tee };
+  if ((ev.notApproved || []).some(n => n.toLowerCase() === k)) return { status: "declined" };
   if ((ev.declined || []).some(n => n.toLowerCase() === k)) return { status: "out" };
   return null;
 }
@@ -316,10 +321,10 @@ function renderSchedule(){
   if (!up.length) html += `<div class="card"><h2>No upcoming tournaments</h2><p class="muted" style="margin:0">Nothing is on the schedule yet. Check back later.</p></div>`;
   up.forEach((ev, i) => {
     const st = myStatus(ev), tees = teeChoices(ev), tee = pickTee(ev), ch = expectedCH(ev, tee);
-    const status = !ev.open ? `<span class="pill closed">Sign-up closed</span>` : st ? (st.status === "in" ? `<span class="pill yes">You're in</span>` : st.status === "pending" ? `<span class="pill next">Waiting for approval</span>` : `<span class="pill no">Not playing</span>`) : (i === 0 ? `<span class="pill next">Next up</span>` : "");
+    const status = !ev.open ? `<span class="pill closed">Sign-up closed</span>` : st ? (st.status === "in" ? `<span class="pill yes">You're in</span>` : st.status === "pending" ? `<span class="pill next">Waiting for approval</span>` : st.status === "declined" ? `<span class="pill no">Not approved</span>` : `<span class="pill no">Not playing</span>`) : (i === 0 ? `<span class="pill next">Next up</span>` : "");
     const ins = ev.signedUp || [], outs = ev.declined || [], pend = ev.pending || [];
     if (i > 0 && !expanded.has(ev.date)){
-      html += `<div class="card ev" data-date="${esc(ev.date)}"><div class="ev-head"><div><h2>${esc(ev.course)}</h2><div class="small">${esc(fmtLong(ev.date))}${ev.teeTime ? " · " + esc(ev.teeTime) : ""}</div><div class="small muted">${ins.length ? plural(ins.length, "player") + " signed up" : "Nobody signed up yet"}</div></div><div>${status}</div></div>
+      html += `<div class="card ev" data-date="${esc(ev.date)}"><div class="ev-head"><div><h2>${esc(ev.course)}</h2><div class="small">${esc(fmtLong(ev.date))}${ev.teeTime ? " · " + esc(ev.teeTime) : ""}</div><div class="small muted">${ins.length ? plural(ins.length, "player") + " signed up" : "Nobody signed up yet"}${pend.length ? ` · <b>${plural(pend.length, "guest")} waiting for approval</b>` : ""}</div></div><div>${status}</div></div>
         <div class="row" style="margin-top:8px"><button class="out" style="color:var(--green)" data-act="open">${ev.open ? (st ? "Change or see who's playing" : "Sign up or decline") : "See who's playing"}</button></div></div>`;
       return;
     }
@@ -332,23 +337,28 @@ function renderSchedule(){
         <label>Tees</label>
         <select class="tee">${tees.map(t => `<option${t === tee ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
         <div class="small muted chline" style="margin-top:6px">${ch != null ? `Your course handicap from these tees: <b>${chLabel(ch)}</b>` : ""}</div>
-        <div class="row"><button class="in" data-act="in">${st && st.status !== "out" ? "Update" : meIsGuest() ? "Ask to play" : "I'm in"}</button><button class="out" data-act="out">Can't make it</button></div>`}` : ""}
+        <div class="row"><button class="in" data-act="in">${st && st.status !== "out" && st.status !== "declined" ? "Update" : meIsGuest() ? "Ask to play" : "I'm in"}</button><button class="out" data-act="out">Can't make it</button></div>`}` : ""}
       <div class="fl">${flash[ev.date] ? note(flash[ev.date][0], flash[ev.date][1]) : ""}</div>
       <h3>${ins.length ? `Playing (${ins.length})` : "Nobody has signed up yet"}</h3>
       ${ins.length ? `<ul class="names">${ins.map(x => `<li>${esc(x.name)}${x.guest ? ` <span class="t">guest</span>` : ""}${x.tee && x.tee !== defTee() ? ` <span class="t">${esc(x.tee)}</span>` : ""}</li>`).join("")}</ul>` : ""}
-      ${pend.length ? `<h3>Guests waiting for approval (${pend.length})</h3><ul class="names">${pend.map(x => `<li>${esc(x.name)} <span class="t">guest of ${esc(x.referredBy || "?")}</span></li>`).join("")}</ul>` : ""}
+      ${pend.length ? `<h3>Guests waiting for approval (${pend.length})</h3>${hostPin ? pend.map(x => `<div class="hostrow"><div><b>${esc(x.name)}</b><div class="small muted">invited by ${esc(x.referredBy || "?")}</div></div><button class="in sm" data-host="1" data-key="${esc(x.key)}">Approve</button><button class="out sm" data-host="0" data-key="${esc(x.key)}">Decline</button></div>`).join("") : `<ul class="names">${pend.map(x => `<li>${esc(x.name)} <span class="t">guest of ${esc(x.referredBy || "?")}</span></li>`).join("")}</ul>`}` : ""}
       ${outs.length ? `<details><summary>Can't make it (${outs.length})</summary><ul class="names">${outs.map(n => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
     </div>`;
   });
+  html += `<p class="tiny muted" style="text-align:center;margin:0 0 14px">${hostPin ? `Host mode is on: you can approve guests. <button class="link tiny" data-hostoff="1">Turn off</button>` : `Hosting an event? <button class="link tiny" data-hoston="1">Approve guests</button>`}</p>`;
   if (past.length){
     html += `<div class="card"><h2>Past tournaments</h2>${past.map(ev => `<a class="list-item" href="#results/${esc(ev.date)}"><div><div>${esc(ev.course)}</div><div class="small muted">${esc(fmtDay(ev.date))}${roundOn(ev.date) ? "" : " · no results"}</div></div><span class="chev">›</span></a>`).join("")}</div>`;
   }
   html += `</div>`;
   $("#view").innerHTML = html;
+  const on = document.querySelector("[data-hoston]"), off = document.querySelector("[data-hostoff]");
+  if (on) on.onclick = hostOn;
+  if (off) off.onclick = () => { hostPin = ""; localStorage.removeItem("chHostPin"); renderSchedule(); };
   document.querySelectorAll(".ev").forEach(card => {
     const ev = D.events.find(e => e.date === card.dataset.date);
     const sel = card.querySelector(".tee");
     if (sel) sel.onchange = () => { const ch = expectedCH(ev, sel.value); card.querySelector(".chline").innerHTML = ch != null ? `Your course handicap from these tees: <b>${chLabel(ch)}</b>` : ""; };
+    card.querySelectorAll("button[data-host]").forEach(b => b.onclick = () => hostDecide(ev, card, b.dataset.key, b.dataset.host === "1"));
     card.querySelectorAll("button[data-act]").forEach(b => b.onclick = () => b.dataset.act === "who" ? askWho() : b.dataset.act === "open" ? (expanded.add(ev.date), renderSchedule()) : send(ev, card, b.dataset.act));
   });
 }
@@ -372,6 +382,36 @@ async function send(ev, card, status){
     card.querySelector(".fl").innerHTML = note("Couldn't reach the club server. Please try again in a bit.");
     card.querySelectorAll("button[data-act]").forEach(b => b.disabled = false);
   }
+}
+
+/* ---------- Hosts approving guests ---------- */
+async function hostPost(body){
+  const res = await fetch("api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ code, pin: hostPin }, body)) });
+  const data = await res.json();
+  return { res, data };
+}
+async function hostOn(){
+  const pin = (prompt("Host PIN (from Chris):") || "").trim();
+  if (!pin) return;
+  hostPin = pin;
+  try {
+    const { res, data } = await hostPost({});
+    if (!res.ok){ hostPin = ""; alert(data.error || "That didn't work."); return; }
+    localStorage.setItem("chHostPin", pin);
+    setData(data); route();
+  } catch(e){ hostPin = ""; alert("Couldn't reach the club server."); }
+}
+async function hostDecide(ev, card, key, approve){
+  card.querySelectorAll("button[data-host]").forEach(b => b.disabled = true);
+  try {
+    const { res, data } = await hostPost({ date: ev.date, key, approve });
+    if (res.status === 403){ hostPin = ""; localStorage.removeItem("chHostPin"); }
+    if (!res.ok){ flash[ev.date] = [data.error || "Something went wrong.", false]; if (res.status !== 409){ renderSchedule(); return; } load(); return; }
+    const g = (ev.pending || []).find(x => x.key === key);
+    flash[ev.date] = [`${g ? g.name : "Guest"} ${approve ? "approved and added to the playing list" : "declined"}.`, true];
+    expanded.add(ev.date);
+    setData(data); route();
+  } catch(e){ card.querySelector(".fl").innerHTML = note("Couldn't reach the club server."); card.querySelectorAll("button[data-host]").forEach(b => b.disabled = false); }
 }
 
 /* ---------- Results ---------- */
