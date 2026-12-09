@@ -34,7 +34,11 @@ The app works out each member's handicap itself, World Handicap System style, fr
 - `handicap.js` holds the maths; `node --test tests/handicap.test.js` checks it.
 
 ## Players' website
-Players get a public website your Mac Mini serves. Members pick their name from the roster; guests ask to play, naming the member who invited them, and a host approves them on the site with the host PIN (or you do, on the Field tab). The site has the full schedule with sign-up or decline for any upcoming event, past results with CTP winnings, and every member's handicap with the rounds behind it and how it's worked out. If you change `handicap.js`, copy it to `server/handicap.js` too (a test checks they match). You set a club code and the address in **Settings → Player sign-up**, then tap **Copy invite** and post it in the group chat. Sign-ups appear on the round's **Field** tab. Setup steps are in `server/README.md`.
+Players use this same app. The invite link (Settings → Player sign-up → **Copy invite**) opens it in the players' view: **Events** (sign up or decline any upcoming tournament, choose tees, see who's playing), **Leaderboard** (the season table and each event's results with CTP winnings) and **Handicaps** (every member's index, the rounds behind it and how it's worked out). They can add it to their home screen. The players' view gets its data from the public port of your Mac Mini's server (Tailscale Funnel), which shares no payments, fees, contacts or scans and only accepts sign-ups.
+
+Your phone and iPad open the full app as before, because they hold the club's data. To set up the full app on a new device, open the app address with `?admin=1` on the end, then connect sync in Settings. **Preview players' view** in Settings shows what players see.
+
+Members pick their name from the roster; guests ask to play, naming the member who invited them, and a host approves them in the players' view with the host PIN (or you do, on the Field tab). Light and dark mode follow the phone; the round button at the top right switches it. The code for the players' view is `player.js`. Setup steps for the server are in `server/README.md`.
 
 ## Data
 History is stored on each device separately (iPhone and iPad don't sync automatically). Use **Settings → Export backup** on one device and **Import backup** on the other to copy data across, and export now and then as a backup.
