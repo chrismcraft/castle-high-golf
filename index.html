@@ -281,7 +281,7 @@ const SEED_ROUNDS = [
 function freshState(){
   return {
     version: 1,
-    settings: { jackpotPerMember: 2, ctpPerPlayer: 4, defaultGreenFee: "80", defaultHost: "" },
+    settings: { jackpotPerMember: 2, ctpPerPlayer: 4, defaultGreenFee: "80", defaultHost: "", signupCode: "", signupCloseDays: 3, signupUrl: "" },
     schedule: [],
     courses: JSON.parse(JSON.stringify(DEFAULT_COURSES)),
     players: [],
@@ -719,6 +719,44 @@ function renderNewRound(){
 `;
 }
 
+/* ---------- Online sign-ups (from the home server's public sign-up page) ---------- */
+const signupCache = {};   // date -> { names, withdrawn, at, error }
+async function fetchSignups(date, force){
+  const cfg = syncCfg();
+  if (!cfg.url) return;
+  const c = signupCache[date];
+  if (!force && c && Date.now() - c.at < 60000) return;
+  signupCache[date] = Object.assign({}, c, { at: Date.now(), loading: true });
+  try {
+    const res = await fetch(cfg.url + "/api/signups", { cache: "no-store", headers: { "Authorization": "Bearer " + (cfg.token || "") } });
+    if (!res.ok) throw new Error(res.status === 404 ? "update the home server to use sign-ups" : "server said " + res.status);
+    const d = await res.json();
+    signupCache[date] = { names: (d.signups[date] || []).map(e => e.name), withdrawn: d.withdrawn[date] || [], at: Date.now() };
+  } catch(e){
+    signupCache[date] = { names: c ? c.names : null, withdrawn: c ? c.withdrawn : [], at: Date.now(), error: e.message || "can't reach the home server" };
+  }
+  if (ui.tab === "round" && ui.sub === "setup" && !document.activeElement.matches("input,textarea,select")) render();
+}
+const findPlayerByName = n => S.players.find(p => p.name.trim().toLowerCase() === n.trim().toLowerCase());
+function renderSignupCard(r, inRound){
+  if (!syncCfg().url || !S.settings.signupCode) return "";
+  const c = signupCache[r.date];
+  if (!c || Date.now() - c.at > 60000) setTimeout(() => fetchSignups(r.date), 0);
+  if (!c || !c.names) return `<div class="card"><h2>Signed up online</h2><p class="small muted" style="margin:0">${c && c.error ? "Couldn't load sign-ups: " + esc(c.error) + "." : "Loading sign-ups…"}</p></div>`;
+  const rows = c.names.map(n => { const p = findPlayerByName(n); return { n, p, inField: !!p && inRound.has(p.id) }; });
+  const missing = rows.filter(x => !x.inField);
+  const left = r.entries.filter(e => c.withdrawn.some(w => w.toLowerCase() === e.name.toLowerCase()) && !c.names.some(n => n.toLowerCase() === e.name.toLowerCase()));
+  return `
+  <div class="card">
+    <div class="row"><h2 class="grow" style="margin:0">Signed up online</h2><span class="pill">${c.names.length}</span><button class="btn sm" data-act="refreshSignups">↻</button></div>
+    ${c.names.length ? `<ul class="list" style="margin-top:8px">${rows.map(x => `<li><span class="grow">${esc(x.n)}${!x.p ? ` <span class="pill warn">new</span>` : ""}</span>${x.inField ? `<span class="pill ok">in field</span>` : `<span class="small muted">not added</span>`}</li>`).join("")}</ul>`
+      : `<p class="small muted" style="margin:6px 0 0">Nobody has signed up for ${esc(fmtDate(r.date))} yet.</p>`}
+    ${left.length ? `<p class="small" style="margin:8px 0 0"><span class="pill bad">Withdrew</span> ${left.map(e => esc(e.name)).join(", ")} signed up as not playing but ${left.length === 1 ? "is" : "are"} in the field.</p>` : ""}
+    ${missing.length ? `<button class="btn primary block" data-act="addSignups" style="margin-top:10px">Add ${missing.length} signed-up player${missing.length === 1 ? "" : "s"} to the field</button>` : ""}
+    ${rows.some(x => !x.p) ? `<p class="small muted" style="margin:6px 0 0">Names not on the roster are added as guests. Change them to members on the Players tab.</p>` : ""}
+    ${c.error ? `<p class="small muted" style="margin:6px 0 0">Showing the last list loaded (${esc(c.error)}).</p>` : ""}
+  </div>`;
+}
 function renderSetup(r){
   const R = computeResults(r);
   const inRound = new Set(r.entries.map(e => e.playerId));
@@ -728,7 +766,7 @@ function renderSetup(r){
   const pickBtn = p => `
       <button class="pick ${inRound.has(p.id) ? "on" : ""} ${q && !p.name.toLowerCase().includes(q) ? "hidden" : ""}" data-act="togglePlayer" data-id="${p.id}" data-name="${esc(p.name.toLowerCase())}">
         <span class="box">${inRound.has(p.id) ? "✓" : ""}</span>
-        <span class="grow">${esc(p.name)}<br><span class="small muted">${playerIsGuest(p) ? "guest" : (p.hcp === "" || p.hcp == null ? "member · no course HCP yet" : "member · course HCP " + esc(p.hcp))}</span></span>
+        <span class="grow">${esc(p.name)}<br><span class="small muted">${playerIsGuest(p) ? "guest" : (() => { const a = autoCourseHcp(p, r.course, r.date); return a != null ? "member · course HCP " + hcpLabel(a) : (p.hcp === "" || p.hcp == null ? "member · no course HCP yet" : "member · course HCP " + esc(p.hcp)); })()}</span></span>
       </button>`;
   const mem = shown.filter(p => !playerIsGuest(p)), gst = shown.filter(p => playerIsGuest(p));
   return `
@@ -742,6 +780,7 @@ function renderSetup(r){
       <div><label class="f">Green fee per player ($)</label><input data-rf="greenFee" inputmode="decimal" value="${esc(r.greenFee)}" placeholder="e.g. 65"></div>
     </div>
   </div>
+  ${renderSignupCard(r, inRound)}
   <div class="card">
     <div class="row"><h2 class="grow" style="margin:0">Who's playing</h2><span class="pill">${r.entries.length} selected</span></div>
     <p class="small muted" style="margin:6px 0 10px">${R.members.length} members · ${R.guests.length} guests. Tap each registered player to add or remove them.</p>
@@ -1303,6 +1342,18 @@ function renderSettings(){
     <p class="small" id="syncStatus" style="margin:8px 0 0">${esc(syncStatusText())}</p>
   </div>
   <div class="card">
+    <h2>Player sign-up</h2>
+    <p class="small muted" style="margin:0 0 10px">Players sign themselves up for the next event on a public page served by your Mac Mini. They need the club code, so only people from the group chat can use it. Sign-ups show on the round's Field tab.</p>
+    <div class="grid2">
+      <div><label class="f">Club code</label><input data-sf="signupCode" value="${esc(S.settings.signupCode)}" placeholder="e.g. birdie26" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div><label class="f">Closes days before</label><input inputmode="numeric" data-sf="signupCloseDays" value="${esc(S.settings.signupCloseDays)}" placeholder="3"></div>
+    </div>
+    <label class="f" style="margin-top:8px">Public sign-up address</label>
+    <input data-sf="signupUrl" value="${esc(S.settings.signupUrl)}" placeholder="https://sloth.your-tailnet.ts.net:8443" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <p class="small muted" style="margin:6px 0 0">${S.settings.signupCode ? "" : "Set a code to turn sign-up on. "}Changes reach the sign-up page the next time this device syncs. The setup steps are in the server folder's README.</p>
+    ${S.settings.signupUrl && S.settings.signupCode ? `<div class="row" style="margin-top:10px"><button class="btn" data-act="copySignupLink">Copy invite</button>${navigator.share ? `<button class="btn" data-act="shareSignupLink">Share…</button>` : ""}</div>` : ""}
+  </div>
+  <div class="card">
     <h2>Scorecard scanning</h2>
     <p class="small muted" style="margin:0 0 10px">Reading scorecard photos uses Claude with your own Anthropic API key. The key is saved only on this device. It isn't in backups or the app's code. Each round costs roughly 5 to 10 cents.</p>
     ${getApiKey() ? `
@@ -1487,6 +1538,20 @@ document.addEventListener("click", ev => {
       refreshAutoHcp(cr);
       ui.editPlayerId = null; save(); render(); break;
     }
+    case "refreshSignups": fetchSignups(r.date, true); toast("Checking sign-ups…"); break;
+    case "addSignups": {
+      const c = signupCache[r.date]; if (!c || !c.names) return;
+      let added = 0;
+      c.names.forEach(n => {
+        let p = findPlayerByName(n);
+        if (!p){ p = { id: uid(), name: n, type: "Guest", hcp: "" }; S.players.push(p); }
+        if (p.archived) p.archived = false;
+        if (!r.entries.some(e => e.playerId === p.id)){ r.entries.push(newEntry(p, r)); added++; }
+      });
+      save(); render(); toast(`Added ${added} player${added === 1 ? "" : "s"}`); break;
+    }
+    case "copySignupLink": copyText(signupMessage()); break;
+    case "shareSignupLink": navigator.share({ text: signupMessage() }).catch(() => {}); break;
     case "hcpDetail": ui.hcpPlayerId = id; render(); window.scrollTo(0, 0); break;
     case "hcpBack": ui.hcpPlayerId = null; render(); break;
     case "archivePlayer": { const p = playerById(id); p.archived = !p.archived; save(); render(); break; }
@@ -1596,6 +1661,11 @@ document.addEventListener("change", ev => {
   else if (t.dataset.scanmap != null){ scan.rows[+t.dataset.scanmap].target = t.value; }
 });
 
+function signupMessage(){
+  const nx = nextScheduled();
+  const url = S.settings.signupUrl.replace(/\/+$/, "") + "/?c=" + encodeURIComponent(S.settings.signupCode);
+  return `Castle High Golf Club${nx ? ` · ${nx.course}, ${fmtDate(nx.date)}${nx.teeTime ? `, ${nx.teeTime}` : ""}` : ""}\nSign up here: ${url}\n(club code: ${S.settings.signupCode})`;
+}
 function copyText(txt){
   if (navigator.clipboard && window.isSecureContext){
     navigator.clipboard.writeText(txt).then(() => toast("Copied — paste it in the group chat"), () => fallbackCopy(txt));

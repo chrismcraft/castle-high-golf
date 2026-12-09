@@ -32,6 +32,9 @@ The app works out each member's handicap itself, World Handicap System style, fr
 - Rounds imported from the 2026 sheet only have net scores, so they don't count.
 - `handicap.js` holds the maths; `node --test tests/handicap.test.js` checks it.
 
+## Player sign-up
+Players can sign themselves up for the next event on a public page your Mac Mini serves. You set a club code and the address in **Settings → Player sign-up**, then tap **Copy invite** and post it in the group chat. Sign-ups appear on the round's **Field** tab. Setup steps are in `server/README.md`.
+
 ## Data
 History is stored on each device separately (iPhone and iPad don't sync automatically). Use **Settings → Export backup** on one device and **Import backup** on the other to copy data across, and export now and then as a backup.
 

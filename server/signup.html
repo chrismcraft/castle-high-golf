@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f5130">
+<title>Castle High Golf Club · Sign up</title>
+<style>
+:root{--green:#1f5130;--green-soft:#e3efe6;--ink:#1c2420;--muted:#5d6a63;--line:#dde3dc;--bg:#f3f5f1;--card:#fff;--red:#a3322b;--red-soft:#f8e4e2}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--green);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px}
+header h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;opacity:.85;font-size:14px}
+main{max-width:520px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h2{margin:0 0 6px;font-size:18px}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
+input{width:100%;font:inherit;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fafbf9;min-height:48px}
+.row{display:flex;gap:10px;margin-top:14px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;min-height:50px;padding:0 16px;flex:1;cursor:pointer}
+.in{background:var(--green);color:#fff}
+.out{background:#fff;color:var(--red);border:1px solid var(--line)}
+button:disabled{opacity:.5}
+.msg{margin-top:12px;padding:10px 12px;border-radius:10px;font-size:15px}
+.ok{background:var(--green-soft);color:var(--green)}
+.bad{background:var(--red-soft);color:var(--red)}
+ol{margin:6px 0 0;padding-left:22px}
+li{padding:2px 0}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header><h1>Castle High Golf Club</h1><p>Tournament sign-up</p></header>
+<main>
+  <div class="card hidden" id="codeCard">
+    <h2>Club code</h2>
+    <p class="small muted" style="margin:0">Enter the code from the club group chat.</p>
+    <input id="code" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+    <div class="row"><button class="in" id="codeGo">Continue</button></div>
+    <div id="codeMsg"></div>
+  </div>
+
+  <div class="card hidden" id="eventCard">
+    <h2 id="evTitle"></h2>
+    <div id="evWhen"></div>
+    <div class="small muted" id="evDeadline"></div>
+    <label for="name">Your name</label>
+    <input id="name" list="roster" autocomplete="name" placeholder="First and last name">
+    <datalist id="roster"></datalist>
+    <div class="row">
+      <button class="in" id="btnIn">I'm in</button>
+      <button class="out" id="btnOut">Can't make it</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card hidden" id="listCard">
+    <h2 id="listTitle"></h2>
+    <ol id="list"></ol>
+  </div>
+
+  <div class="card hidden" id="noneCard"><h2>No tournament open</h2><p class="muted" style="margin:0">There's no upcoming tournament on the schedule right now. Check back later.</p></div>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+let code = params.get("c") || localStorage.getItem("chSignupCode") || "";
+let ev = null;
+const fmt = iso => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); };
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+function note(el, text, good){ el.innerHTML = ""; if (!text) return; const d = document.createElement("div"); d.className = "msg " + (good ? "ok" : "bad"); d.textContent = text; el.appendChild(d); }
+
+async function load(){
+  if (!code){ show("#codeCard", true); return; }
+  let res, data;
+  try { res = await fetch("api/event?c=" + encodeURIComponent(code), { cache: "no-store" }); data = await res.json(); }
+  catch(e){ show("#codeCard", true); note($("#codeMsg"), "Couldn't reach the sign-up server. Please try again in a bit."); return; }
+  if (res.status === 401){ localStorage.removeItem("chSignupCode"); show("#codeCard", true); show("#eventCard", false); show("#listCard", false); note($("#codeMsg"), code ? "That code didn't work. Check the group chat for the current one." : ""); return; }
+  localStorage.setItem("chSignupCode", code);
+  if (params.get("c")) history.replaceState(null, "", location.pathname);   // keep the code out of shared screenshots
+  show("#codeCard", false);
+  render(data);
+}
+function render(data){
+  ev = data.event;
+  show("#noneCard", !ev); show("#eventCard", !!ev); show("#listCard", !!ev);
+  if (!ev) return;
+  $("#evTitle").textContent = ev.course;
+  $("#evWhen").textContent = fmt(ev.date) + (ev.teeTime ? " · first tee " + ev.teeTime : "");
+  $("#evDeadline").textContent = ev.open ? "Sign up by " + fmt(ev.deadline) + "." : "Sign-up closed on " + fmt(ev.deadline) + ". Contact Chris to make changes.";
+  $("#btnIn").disabled = $("#btnOut").disabled = !ev.open;
+  const dl = $("#roster"); dl.innerHTML = "";
+  (data.roster || []).forEach(n => { const o = document.createElement("option"); o.value = n; dl.appendChild(o); });
+  if (!$("#name").value) $("#name").value = localStorage.getItem("chSignupName") || "";
+  const names = data.signedUp || [];
+  $("#listTitle").textContent = names.length ? `Signed up (${names.length})` : "Nobody has signed up yet";
+  const ol = $("#list"); ol.innerHTML = "";
+  names.forEach(n => { const li = document.createElement("li"); li.textContent = n; ol.appendChild(li); });
+}
+async function send(status){
+  const name = $("#name").value.trim();
+  if (name.length < 2) return note($("#msg"), "Please enter your name.");
+  $("#btnIn").disabled = $("#btnOut").disabled = true;
+  try {
+    const res = await fetch("api/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, date: ev.date, name, status }) });
+    const data = await res.json();
+    if (!res.ok){ note($("#msg"), data.error || "Something went wrong. Please try again."); }
+    else {
+      localStorage.setItem("chSignupName", name);
+      render(data);
+      note($("#msg"), status === "in" ? `You're signed up, ${name.split(" ")[0]}. See you on ${fmt(ev.date)}!` : "Got it, you're marked as not playing.", true);
+    }
+  } catch(e){ note($("#msg"), "Couldn't reach the sign-up server. Please try again in a bit."); }
+  $("#btnIn").disabled = $("#btnOut").disabled = !(ev && ev.open);
+}
+$("#btnIn").onclick = () => send("in");
+$("#btnOut").onclick = () => send("out");
+$("#codeGo").onclick = () => { code = $("#code").value.trim(); load(); };
+$("#code").addEventListener("keydown", e => { if (e.key === "Enter") $("#codeGo").click(); });
+load();
+</script>
+</body>
+</html>
