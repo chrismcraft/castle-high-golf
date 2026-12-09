@@ -196,6 +196,16 @@ def next_event(data):
     return None
 
 
+def tee_names(data, course):
+    st = data.get("settings") or {}
+    default = str(st.get("defaultTee") or "White")
+    c = next((x for x in data.get("courses") or [] if isinstance(x, dict) and x.get("name") == course), None)
+    names = [str(t.get("name")) for t in (c or {}).get("teeSets") or [] if isinstance(t, dict) and t.get("name")]
+    if not names:
+        names = [default]
+    return names, default
+
+
 def read_signups():
     return read_json(SIGNUPS_FILE, {})
 
@@ -259,9 +269,12 @@ class PublicHandler(BaseHTTPRequestHandler):
         if not ev:
             return {"event": None}
         lst = current_list(read_signups().get(ev["date"], []))
-        roster = sorted(p.get("name", "") for p in data.get("players") or []
-                        if isinstance(p, dict) and not p.get("archived") and p.get("name"))
-        return {"event": ev, "roster": roster, "signedUp": [e["name"] for e in lst]}
+        players = [p for p in data.get("players") or [] if isinstance(p, dict) and not p.get("archived") and p.get("name")]
+        roster = sorted(p["name"] for p in players)
+        tees, default = tee_names(data, ev["course"])
+        usual = {p["name"]: p.get("tee") or default for p in players}
+        return {"event": ev, "roster": roster, "tees": tees, "defaultTee": default, "usualTee": usual,
+                "signedUp": [e["name"] + (f" ({e['tee']})" if e.get("tee") and e.get("tee") != default else "") for e in lst]}
 
     def do_GET(self):
         path = self.path.split("?")[0].rstrip("/")
@@ -311,13 +324,15 @@ class PublicHandler(BaseHTTPRequestHandler):
         key = name.lower()
         player = next((p for p in data.get("players") or [] if isinstance(p, dict)
                        and str(p.get("name", "")).strip().lower() == key), None)
+        tees, default = tee_names(data, ev["course"])
+        tee = body.get("tee") if body.get("tee") in tees else ((player or {}).get("tee") or default)
         with SIGNUP_LOCK:
             all_ = read_signups()
             entries = all_.setdefault(ev["date"], [])
             if len(entries) >= 300:
                 return self._send(409, {"error": "sign-up list is full"})
             entries.append({"id": uuid.uuid4().hex[:10], "key": key, "name": player["name"] if player else name,
-                            "playerId": player.get("id") if player else None, "status": status,
+                            "playerId": player.get("id") if player else None, "status": status, "tee": tee,
                             "at": datetime.now(timezone.utc).isoformat()})
             write_signups(all_)
         print(f"{datetime.now(timezone.utc).isoformat()} sign-up {status}: {name} for {ev['date']}", flush=True)

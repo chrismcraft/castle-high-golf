@@ -70,11 +70,31 @@ test("history walks rounds in date order and uses a starting index until 3 round
   const h = W.history(rounds, [C], 15.0);
   assert.equal(h.rounds, 3);
   assert.equal(h.rows[0].indexBefore, 15.0);
-  assert.equal(h.rows[2].skipped, "course has no rating/slope yet");
+  assert.equal(h.rows[2].skipped, "no rating for that course or tee yet");
   // diffs: 90→16.3, 92→18.0, 88→14.6 → lowest 14.6 − 2 = 12.6
   assert.equal(h.index, 12.6);
   assert.equal(h.provisional, false);
   const h2 = W.history(rounds.slice(0, 2), [C], 15.0);
   assert.equal(h2.index, 15.0);
   assert.equal(h2.provisional, true);
+});
+
+test("tee sets give each tee and gender its own rating, slope and stroke index", () => {
+  const RK = { name: "RK", par: PAR, si: SI, siW: [...SI].reverse(),
+    teeSets: [{ name: "Blue", m: { rating: 71.4, slope: 132 } },
+              { name: "White", m: { rating: 69.5, slope: 128 }, w: { rating: 75.2, slope: 127 } }] };
+  assert.deepEqual(W.teesFor(RK, "M"), ["Blue", "White"]);
+  assert.deepEqual(W.teesFor(RK, "F"), ["White"]);
+  assert.equal(W.teeCourse(RK, "Blue", "F"), null);
+  const wf = W.teeCourse(RK, "White", "F");
+  assert.equal(wf.rating, 75.2); assert.equal(wf.slope, 127); assert.equal(wf.si[0], SI[17]);
+  // 20.0 × 127/113 + (75.2 − 72) = 25.68 → 26 ; men from White: 20 × 128/113 − 2.5 = 20.15 → 20
+  assert.equal(W.courseHandicap(20.0, wf), 26);
+  assert.equal(W.courseHandicap(20.0, W.teeCourse(RK, "White", "M")), 20);
+  // an old single-rating course still works as one men's tee
+  assert.equal(W.teeCourse(C, "White", "M").rating, 71.2);
+  // history with a resolver
+  const h = W.history([{ date: "2027-01-01", course: "RK", gross: 95, tee: "White", gender: "F" }],
+    r => W.teeCourse(RK, r.tee, r.gender), null);
+  assert.equal(h.rows[0].diff, 17.6);   // 113/127 × (95 − 75.2) = 17.62
 });
