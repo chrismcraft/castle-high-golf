@@ -107,25 +107,54 @@
     guests.sort((a, b) => a.gross - b.gross);
     return { members, guests };
   }
-  /* Season table: each member's net score at every event this season, like a running scoreboard */
-  function season() {
-    const year = (D.today || "").slice(0, 4);
-    const rounds = D.rounds.filter(r => r.date.slice(0, 4) === year).sort((a, b) => a.date.localeCompare(b.date));
-    const rows = new Map();
+  /* Winnings at one event, as the full app pays them: jackpot 50/30/20 of $X per member (ties share),
+     and CTP money per par 3 with a winner */
+  function winnings(r) {
+    const won = {};
+    const add = (n, k, v) => { if (!v) return; won[n] = won[n] || { jackpot: 0, ctp: 0 }; won[n][k] += v; };
+    const members = r.entries.filter(e => !isGuestEntry(e));
+    const pot = members.length * (Number(r.jackpotPerMember) || 0);
+    const p1 = Math.floor(pot * .5), p2 = Math.ceil(pot * .3), places = [p1, p2, Math.max(0, pot - p1 - p2)];
+    const scored = members.map(e => { const g = parseGross(e.gross), h = parseHcp(e.hcp); return { name: e.name, gross: g != null ? g : (e.grossOnly ?? 0), net: g != null && h != null ? g - h : (e.netOnly ?? null) }; })
+      .filter(x => x.net != null).sort((a, b) => a.net - b.net || a.gross - b.gross || a.name.localeCompare(b.name));
+    for (let i = 0; i < scored.length;) {
+      let j = i; while (j < scored.length && scored[j].net === scored[i].net) j++;
+      let pool = 0; for (let p = i; p < j && p < 3; p++) pool += places[p];
+      const share = Math.floor(pool / (j - i));
+      for (let x = i; x < j; x++) add(scored[x].name, "jackpot", share);
+      i = j;
+    }
+    const c = r.ctp || {};
+    (c.holes || []).forEach(h => { if (h.name) add(h.name, "ctp", c.perHole || 0); });
+    return won;
+  }
+  /* Season table: rounds, wins, top 3s, best net, par 3s won and winnings per player, like the full app's */
+  const years = () => [...new Set([...D.rounds.map(r => r.date.slice(0, 4)), ...D.events.map(e => e.date.slice(0, 4))])].sort();
+  function defaultYear() {
+    const nx = nextEvent(), ny = nx ? nx.date.slice(0, 4) : (D.today || "").slice(0, 4);
+    if (D.rounds.some(r => r.date.startsWith(ny))) return ny;
+    const ys = D.rounds.map(r => r.date.slice(0, 4)).sort();
+    return ys.length ? ys[ys.length - 1] : ny;
+  }
+  let lbYear = null;
+  const curYear = () => years().includes(lbYear) ? lbYear : defaultYear();
+  function season(year) {
+    const rounds = D.rounds.filter(r => r.date.startsWith(year)).sort((a, b) => a.date.localeCompare(b.date));
+    const st = {};
+    const row = n => st[n] = st[n] || { name: n, rounds: 0, wins: 0, top3: 0, bestNet: null, ctps: 0, won: 0 };
     rounds.forEach(r => {
+      r.entries.forEach(e => { row(e.name).rounds++; });
       leaderboard(r).members.forEach(m => {
-        if (!rows.has(m.name)) rows.set(m.name, { name: m.name, nets: {}, wins: 0, top3: 0 });
-        const row = rows.get(m.name);
-        row.nets[r.date] = m.net;
-        if (m.place === 1) row.wins++;
-        if (m.place && m.place <= 3) row.top3++;
+        const s = row(m.name);
+        if (m.net == null) return;
+        if (m.place === 1) s.wins++;
+        if (m.place <= 3) s.top3++;
+        if (s.bestNet == null || m.net < s.bestNet) s.bestNet = m.net;
       });
+      ((r.ctp || {}).holes || []).forEach(h => { if (h.name) row(h.name).ctps++; });
+      Object.entries(winnings(r)).forEach(([n, w]) => { row(n).won += w.jackpot + w.ctp; });
     });
-    const list = [...rows.values()].map(x => {
-      const nets = Object.values(x.nets).filter(v => v != null);
-      return Object.assign(x, { events: nets.length, avg: nets.length ? nets.reduce((a, b) => a + b, 0) / nets.length : null, best: nets.length ? Math.min(...nets) : null });
-    }).sort((a, b) => b.events - a.events || (a.avg ?? 999) - (b.avg ?? 999));
-    return { year, rounds, list };
+    return { rounds, list: Object.values(st).sort((a, b) => b.won - a.won || b.wins - a.wins || a.name.localeCompare(b.name)) };
   }
 
   /* ---------- loading ---------- */
@@ -291,6 +320,7 @@
       }
       const tees = teeChoices(ev), tee = pickTee(ev);
       html += `<div class="card pm-ev" data-date="${esc(ev.date)}">${head}
+        ${ev.feeEst ? `<div class="small" style="margin-top:8px">💵 Green fee about ${money(ev.feeEst)} <span class="muted">(estimated)</span></div>` : ""}
         <div class="small muted" style="margin-top:8px">${ev.open ? "Sign up by " + esc(fmtLong(ev.deadline)) + "." : "Sign-up closed " + esc(fmtLong(ev.deadline)) + ". Contact Chris to make changes."}</div>
         ${ev.open ? (!me ? `<button class="btn primary block" style="margin-top:12px" data-act="who">Choose your name to sign up</button>` : `
           <div class="small" style="margin-top:12px">${meIsGuest() ? `Asking to play as a guest of <b>${esc(guestInfo.referredBy)}</b>: <b>${esc(me)}</b>` : `Signing up as <b>${esc(me)}</b>`} · <button class="linkbtn" data-act="who">change</button></div>
@@ -373,28 +403,29 @@
 
   /* ---------- Leaderboard: season table + each event's results ---------- */
   function renderLeaderboard(date) {
-    const played = D.events.filter(e => roundOn(e.date)).reverse();
     const r = date && roundOn(date);
+    const played = D.events.filter(e => roundOn(e.date) && e.date.startsWith(curYear())).reverse();
     if (r) return `<div class="pm-narrow">${renderResult(r)}</div>`;
-    const sz = season(), mine = (me || "").toLowerCase();
-    let html = `<div class="card"><h2>Season ${esc(sz.year)}</h2>
-      <p class="small muted" style="margin:0 0 8px">Net score at each event. Ranked by events played, then average net.</p>`;
-    if (!sz.list.length) html += `<p class="muted" style="margin:0">No results yet this season.</p>`;
-    else html += `<div class="pm-scroll"><table class="pm-season"><thead><tr><th>Pos</th><th class="pm-stick">Player</th><th class="num">Events</th><th class="num">Avg</th><th class="num">Wins</th>${sz.rounds.map(x => `<th class="num"><a href="#leaderboard/${esc(x.date)}">${esc(monthDay(x.date))}</a></th>`).join("")}</tr></thead><tbody>
-      ${sz.list.map((x, i) => `<tr class="${x.name.toLowerCase() === mine ? "pm-me-row" : ""}"><td>${i + 1}</td><td class="pm-stick">${withAv(x.name)}</td><td class="num">${x.events}</td><td class="num"><b>${x.avg == null ? "—" : n1(x.avg)}</b></td><td class="num">${x.wins || ""}</td>${sz.rounds.map(rd => { const v = x.nets[rd.date]; return `<td class="num">${v == null ? `<span class="muted">–</span>` : v}</td>`; }).join("")}</tr>`).join("")}
-      </tbody></table></div>`;
+    const year = curYear(), sz = season(year), mine = (me || "").toLowerCase(), ys = years();
+    let html = ys.length > 1 ? `<div class="seg" style="margin-bottom:12px">${ys.map(y => `<button class="${y === year ? "on" : ""}" data-year="${y}">${y}</button>`).join("")}</div>` : "";
+    html += `<div class="card"><h2>${esc(year)} season</h2>`;
+    if (!sz.list.length) html += `<p class="muted" style="margin:0">No results in ${esc(year)} yet.</p>`;
+    else html += `<div class="pm-scroll"><table class="pm-season seasontbl"><thead><tr><th class="pm-stick">Player</th><th class="num">Rds</th><th class="num">Wins</th><th class="num">Top 3</th><th class="num">Best net</th><th class="num">CTP wins</th><th class="num">Won</th></tr></thead><tbody>
+      ${sz.list.map(x => `<tr class="${x.name.toLowerCase() === mine ? "pm-me-row" : ""}"><td class="pm-stick">${withAv(x.name)}</td><td class="num">${x.rounds}</td><td class="num">${x.wins || ""}</td><td class="num">${x.top3 || ""}</td><td class="num">${x.bestNet ?? "—"}</td><td class="num">${x.ctps || ""}</td><td class="num">${x.won ? money(x.won) : ""}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p class="small muted" style="margin:8px 0 0">CTP wins = closest to the pin on a par 3. Won = jackpot and CTP winnings.</p>`;
     html += `</div>`;
-    html += `<div class="card"><h2>Event results</h2>${played.length ? played.map(e => `<a class="pm-item" href="#leaderboard/${esc(e.date)}"><div class="pm-date sm"><b>${dateObj(e.date).getDate()}</b><span>${dateObj(e.date).toLocaleDateString(undefined, { month: "short" }).toUpperCase()}</span></div><div class="grow"><div>${esc(e.course)}</div><div class="small muted">${esc(fmtDay(e.date))} · ${plural(roundOn(e.date).entries.length, "player")}</div></div><span class="chev">›</span></a>`).join("") : `<p class="muted" style="margin:0">No tournaments have been played yet.</p>`}</div>`;
+    html += `<div class="card"><h2>${esc(curYear())} events</h2>${played.length ? played.map(e => `<a class="pm-item" href="#leaderboard/${esc(e.date)}"><div class="pm-date sm"><b>${dateObj(e.date).getDate()}</b><span>${dateObj(e.date).toLocaleDateString(undefined, { month: "short" }).toUpperCase()}</span></div><div class="grow"><div>${esc(e.course)}</div><div class="small muted">${esc(fmtDay(e.date))} · ${plural(roundOn(e.date).entries.length, "player")}</div></div><span class="chev">›</span></a>`).join("") : `<p class="muted" style="margin:0">No tournaments have been played yet.</p>`}</div>`;
     return html;
   }
   function renderResult(r) {
-    const lb = leaderboard(r), mine = (me || "").toLowerCase(), medals = ["🥇", "🥈", "🥉"];
+    const lb = leaderboard(r), mine = (me || "").toLowerCase(), medals = ["🥇", "🥈", "🥉"], won = winnings(r);
     const ctp = r.ctp || {}, holes = ctp.holes || [];
     return `<div class="card">
       <a class="linkbtn" href="#leaderboard">‹ Leaderboard</a>
       <h2 style="margin-top:8px">${esc(r.course)}</h2><div class="muted small">${esc(fmtLong(r.date))}</div>
-      ${lb.members.length ? `<h3>Net results</h3><div class="pm-scroll"><table><thead><tr><th>Pos</th><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th></tr></thead><tbody>
-        ${lb.members.map(m => `<tr class="${m.name.toLowerCase() === mine ? "pm-me-row" : ""}"><td style="white-space:nowrap">${m.place <= 3 ? `<span class="medal">${medals[m.place - 1]}</span> ` : ""}${esc(m.pos)}</td><td>${withAv(m.name, m.tee && m.tee !== defTee() ? ` <span class="small muted">${esc(m.tee)}</span>` : "")}</td><td class="num">${m.gross ?? "—"}</td><td class="num">${chLabel(m.hcp)}</td><td class="num"><b>${m.net ?? "—"}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${lb.members.length ? `<h3>Net results</h3><div class="pm-scroll"><table><thead><tr><th>Pos</th><th>Player</th><th class="num">Gross</th><th class="num">HCP</th><th class="num">Net</th><th class="num">Won</th></tr></thead><tbody>
+        ${lb.members.map(m => `<tr class="${m.name.toLowerCase() === mine ? "pm-me-row" : ""}"><td style="white-space:nowrap">${m.place <= 3 ? `<span class="medal">${medals[m.place - 1]}</span> ` : ""}${esc(m.pos)}</td><td>${withAv(m.name, m.tee && m.tee !== defTee() ? ` <span class="small muted">${esc(m.tee)}</span>` : "")}</td><td class="num">${m.gross ?? "—"}</td><td class="num">${chLabel(m.hcp)}</td><td class="num"><b>${m.net ?? "—"}</b></td><td class="num">${won[m.name] && won[m.name].jackpot ? money(won[m.name].jackpot) : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${lb.guests.length ? `<h3>Guests</h3><table><tbody>${lb.guests.map(g => `<tr><td>${withAv(g.name)}</td><td class="num">${g.gross}</td></tr>`).join("")}</tbody></table>` : ""}
       ${holes.length ? `<h3>Closest to the pin</h3>
         <p class="small muted" style="margin:0 0 6px">Pot ${money(ctp.pot)}: ${money(ctp.perPlayer)} × ${ctp.field} players${ctp.carryIn ? ` + ${money(ctp.carryIn)} carried in` : ""}, split across the holes with a winner${ctp.perHole ? `, <b>${money(ctp.perHole)} per hole</b>` : ""}.</p>
@@ -466,6 +497,7 @@
 
   function bind() {
     bindWho(); bindEvents();
+    document.querySelectorAll("button[data-year]").forEach(b => b.onclick = () => { lbYear = b.dataset.year; route(); });
     document.querySelectorAll("tr.pm-click").forEach(tr => tr.onclick = () => { location.hash = "#handicaps/" + tr.dataset.id; });
   }
 
