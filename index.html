@@ -189,6 +189,8 @@ th{font-size:12px;color:var(--muted);font-weight:650;text-transform:uppercase;le
 .who{display:inline-flex;align-items:center;gap:8px}
 table.seasontbl{font-size:14px}
 table.seasontbl th,table.seasontbl td{padding-left:4px;padding-right:4px}
+table.seasontbl th{white-space:normal;vertical-align:bottom;line-height:1.15;max-width:46px;text-transform:none;letter-spacing:0;font-size:12px}
+@media (max-width:520px){ table.seasontbl .av{display:none} table.seasontbl td:first-child{max-width:118px} }
 table.seasontbl td:first-child{max-width:128px;overflow:hidden;text-overflow:ellipsis}
 .av{width:34px;height:34px;border-radius:50%;display:inline-grid;place-items:center;flex:none;color:#fff;font-weight:700;font-size:13px;letter-spacing:.3px}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
@@ -278,7 +280,7 @@ body.pmode main{max-width:1100px}
 .pm-item .grow{flex:1;min-width:0}
 .pm-item .chev{color:var(--muted);font-size:20px}
 .pm-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px}
-table.pm-season th,table.pm-season td{white-space:nowrap}
+table.pm-season td{white-space:nowrap}
 table.pm-season th a{color:var(--muted);text-decoration:none}
 .pm-stick{position:sticky;left:0;background:var(--card);z-index:1}
 tr.pm-me-row td{background:var(--green-soft)}
@@ -1493,10 +1495,10 @@ function renderLeaderboardSeason(year){
   <div class="card">
     <h2>${year} season</h2>
     ${st.length ? `<div style="overflow-x:auto"><table class="seasontbl">
-      <thead><tr><th>Player</th><th class="num">Rds</th><th class="num">W</th><th class="num">T3</th><th class="num">Best</th><th class="num">P3</th><th class="num">Won</th></tr></thead>
+      <thead><tr><th>Player</th><th class="num">Rds</th><th class="num">Wins</th><th class="num">Top 3</th><th class="num">Best net</th><th class="num">CTP wins</th><th class="num">Won</th></tr></thead>
       <tbody>${st.map(s => `<tr><td style="white-space:nowrap">${withAv(s.name)}</td><td class="num">${s.rounds}</td><td class="num">${s.wins || ""}</td><td class="num">${s.top3 || ""}</td><td class="num">${s.bestNet ?? "—"}</td><td class="num">${s.ctps || ""}</td><td class="num">${s.won ? money(s.won) : ""}</td></tr>`).join("")}</tbody>
     </table></div>
-    <p class="small muted" style="margin:8px 0 0">Rds = rounds · W = wins · T3 = top 3 finishes · Best = best net · P3 = par 3s won (closest to the pin) · Won = jackpot and CTP winnings.</p>` : `<p class="small muted" style="margin:0">No results in ${year} yet.</p>`}
+    <p class="small muted" style="margin:8px 0 0">CTP wins = closest to the pin on a par 3. Won = jackpot and CTP winnings.</p>` : `<p class="small muted" style="margin:0">No results in ${year} yet.</p>`}
   </div>`;
 }
 

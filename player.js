@@ -410,10 +410,10 @@
     let html = ys.length > 1 ? `<div class="seg" style="margin-bottom:12px">${ys.map(y => `<button class="${y === year ? "on" : ""}" data-year="${y}">${y}</button>`).join("")}</div>` : "";
     html += `<div class="card"><h2>${esc(year)} season</h2>`;
     if (!sz.list.length) html += `<p class="muted" style="margin:0">No results in ${esc(year)} yet.</p>`;
-    else html += `<div class="pm-scroll"><table class="pm-season seasontbl"><thead><tr><th class="pm-stick">Player</th><th class="num">Rds</th><th class="num">W</th><th class="num">T3</th><th class="num">Best</th><th class="num">P3</th><th class="num">Won</th></tr></thead><tbody>
+    else html += `<div class="pm-scroll"><table class="pm-season seasontbl"><thead><tr><th class="pm-stick">Player</th><th class="num">Rds</th><th class="num">Wins</th><th class="num">Top 3</th><th class="num">Best net</th><th class="num">CTP wins</th><th class="num">Won</th></tr></thead><tbody>
       ${sz.list.map(x => `<tr class="${x.name.toLowerCase() === mine ? "pm-me-row" : ""}"><td class="pm-stick">${withAv(x.name)}</td><td class="num">${x.rounds}</td><td class="num">${x.wins || ""}</td><td class="num">${x.top3 || ""}</td><td class="num">${x.bestNet ?? "—"}</td><td class="num">${x.ctps || ""}</td><td class="num">${x.won ? money(x.won) : ""}</td></tr>`).join("")}
       </tbody></table></div>
-      <p class="small muted" style="margin:8px 0 0">Rds = rounds · W = wins · T3 = top 3 finishes · Best = best net · P3 = par 3s won (closest to the pin) · Won = jackpot and CTP winnings.</p>`;
+      <p class="small muted" style="margin:8px 0 0">CTP wins = closest to the pin on a par 3. Won = jackpot and CTP winnings.</p>`;
     html += `</div>`;
     html += `<div class="card"><h2>${esc(curYear())} events</h2>${played.length ? played.map(e => `<a class="pm-item" href="#leaderboard/${esc(e.date)}"><div class="pm-date sm"><b>${dateObj(e.date).getDate()}</b><span>${dateObj(e.date).toLocaleDateString(undefined, { month: "short" }).toUpperCase()}</span></div><div class="grow"><div>${esc(e.course)}</div><div class="small muted">${esc(fmtDay(e.date))} · ${plural(roundOn(e.date).entries.length, "player")}</div></div><span class="chev">›</span></a>`).join("") : `<p class="muted" style="margin:0">No tournaments have been played yet.</p>`}</div>`;
     return html;
