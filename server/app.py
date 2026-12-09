@@ -43,8 +43,13 @@ MAX_BODY = 5 * 1024 * 1024
 MAX_SCAN_BODY = 80 * 1024 * 1024   # a scan with several full-size photos
 PUBLIC_PORT = int(os.environ.get("GOLF_PUBLIC_PORT", "8790"))
 TZ = timezone(timedelta(hours=float(os.environ.get("GOLF_TZ_OFFSET", "-10"))))
-SIGNUP_PAGE = Path(__file__).with_name("signup.html")
-HANDICAP_JS = Path(__file__).with_name("handicap.js")
+APP_URL = os.environ.get("GOLF_APP_URL", "https://chrismcraft.github.io/castle-high-golf/")
+# Old invite links pointed here; send them on to the app, which reads this server's public address from s=
+FORWARD_PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Castle High Golf Club</title></head>
+<body style="font-family:-apple-system,sans-serif;padding:24px">Opening the Castle High Golf Club app…
+<script>var c = new URLSearchParams(location.search).get("c") || "";
+location.replace(APP + "?c=" + encodeURIComponent(c) + "&s=" + encodeURIComponent(location.origin));</script></body></html>"""
 
 if not TOKEN:
     sys.exit("Set GOLF_TOKEN (the sync password) before starting.")
@@ -397,9 +402,26 @@ class PublicHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        self._cors()
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _cors(self):
+        """The app (GitHub Pages) reads the players' view and posts sign-ups from the browser."""
+        origin = self.headers.get("Origin")
+        if origin and origin in ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _ip(self):
         return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
@@ -419,17 +441,10 @@ class PublicHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0].rstrip("/")
         if path in ("", "/signup", "/index.html", "/signup.html"):
-            try:
-                return self._send(200, SIGNUP_PAGE.read_bytes(), "text/html; charset=utf-8")
-            except FileNotFoundError:
-                return self._send(404, {"error": "sign-up page missing"})
+            page = FORWARD_PAGE.replace("APP +", json.dumps(APP_URL) + " +")
+            return self._send(200, page.encode(), "text/html; charset=utf-8")
         if path.endswith("/health"):
             return self._send(200, {"ok": True})
-        if path.endswith("/handicap.js"):
-            try:
-                return self._send(200, HANDICAP_JS.read_bytes(), "text/javascript; charset=utf-8")
-            except FileNotFoundError:
-                return self._send(404, {"error": "missing"})
         if path.endswith("/api/portal"):
             given = (parse_qs(urlsplit(self.path).query).get("c") or [""])[0]
             data = club_data()
