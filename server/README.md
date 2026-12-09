@@ -35,19 +35,23 @@ A small Python service in Docker that keeps one shared copy of the scoring app's
 
 ## Player sign-up page (public, optional)
 
-Players who aren't on your Tailscale can sign themselves up for the next event on a small public page this server provides. It runs on its own port (8788), separate from sync, and it can only show the next event, the roster names and who's signed up, and record a sign-up. Everything else stays private on your tailnet. Players need the club code you set in the app.
+Players who aren't on your Tailscale can sign themselves up for the next event on a small public page this server provides. It runs on its own port (8790), separate from sync, and it can only show the next event, the roster names and who's signed up, and record a sign-up. Everything else stays private on your tailnet. Players need the club code you set in the app.
 
 1. **Update the server.** Copy the new `app.py`, `signup.html`, `Dockerfile` and `docker-compose.yml` from this folder into your folder on the Mini (keep your `.env` and `data`), then:
    ```sh
    docker compose up -d --build
-   curl http://127.0.0.1:8788/health      # should print {"ok": true}
+   curl http://127.0.0.1:8790/health      # should print {"ok": true}
    ```
 
-2. **Publish just that port to the internet with Tailscale Funnel:**
+2. **Publish just that port to the internet with Tailscale Funnel.** First check what's already served, and make sure nothing else uses port 8790 or Funnel/Serve port 8443 (the doc scanner uses 8788; sync uses 8787):
    ```sh
-   tailscale funnel --bg --https=8443 http://127.0.0.1:8788
-   tailscale funnel status
+   TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+   $TS serve status
+   lsof -nP -iTCP:8790 -sTCP:LISTEN       # should show only Docker (com.docker...), the sign-up server
+   $TS funnel --bg --https=8443 http://127.0.0.1:8790
+   $TS funnel status
    ```
+   Double-check that `funnel status` shows **only** `:8443 → http://127.0.0.1:8790` as public (Funnel on). Nothing else should say Funnel.
    The first time, Tailscale may say Funnel isn't enabled and print a link. Open it, approve, and run the command again. `status` shows the public address, something like `https://sloth.your-tailnet.ts.net:8443`. Your sync at `/golf` stays private.
 
 3. **Turn it on in the app.** Settings → **Player sign-up**: choose a club code, how many days before the event sign-up closes (3 = the Wednesday before a Saturday), and paste the address from step 2. The page picks this up the next time the app syncs.
@@ -56,7 +60,7 @@ Players who aren't on your Tailscale can sign themselves up for the next event o
 
 - Sign-ups are saved in `data/signups.json`.
 - To change who can sign up, change the club code in the app; old links stop working.
-- To take the page off the internet: `tailscale funnel --https=8443 http://127.0.0.1:8788 off`.
+- To take the page off the internet: `/Applications/Tailscale.app/Contents/MacOS/Tailscale funnel --https=8443 http://127.0.0.1:8790 off`.
 
 ## Backups and restore
 - Live data: `data/state.json`. Backups: `data/backups/` (the last 200 saves). Include the folder in Time Machine if you use it.
@@ -69,7 +73,7 @@ Players who aren't on your Tailscale can sign themselves up for the next event o
 | `GOLF_TOKEN` | Sync password the app must send (required) |
 | `GOLF_ORIGINS` | Sites allowed to call the server (default `https://chrismcraft.github.io`) |
 | `GOLF_BACKUPS` | How many backup copies to keep (default 200) |
-| `GOLF_PUBLIC_PORT` | Port for the public sign-up page (default 8788; `0` turns it off) |
+| `GOLF_PUBLIC_PORT` | Port for the public sign-up page (default 8790; `0` turns it off) |
 | `GOLF_TZ_OFFSET` | Hours from UTC used for "today" when closing sign-up (default -10, Hawaii) |
 
 Both ports are bound to `127.0.0.1` only, so they aren't reachable from your home network. Tailscale Serve exposes sync to your own devices; Tailscale Funnel exposes only the sign-up port to the internet, and only if you turn it on.

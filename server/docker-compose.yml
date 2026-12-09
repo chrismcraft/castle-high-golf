@@ -6,9 +6,9 @@ services:
     env_file: .env
     # Only reachable from the Mac Mini itself.
     # 8787 = sync for your own devices (Tailscale Serve, tailnet only).
-    # 8788 = the public sign-up page (Tailscale Funnel); it can't read or change anything else.
+    # 8790 = the public sign-up page (Tailscale Funnel); it can't read or change anything else.
     ports:
       - "127.0.0.1:8787:8787"
-      - "127.0.0.1:8788:8788"
+      - "127.0.0.1:8790:8790"
     volumes:
       - ./data:/data

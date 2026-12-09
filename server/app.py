@@ -8,7 +8,7 @@ Settings (environment variables):
   GOLF_ORIGINS  comma-separated sites allowed to call it, default https://chrismcraft.github.io
   GOLF_BACKUPS  how many backup copies to keep, default 200
 
-  GOLF_PUBLIC_PORT  port for the public sign-up page, default 8788 (0 turns it off). Only this port goes
+  GOLF_PUBLIC_PORT  port for the public sign-up page, default 8790 (0 turns it off). Only this port goes
                     through Tailscale Funnel; it serves the sign-up page and its two endpoints, nothing else.
   GOLF_TZ_OFFSET    hours from UTC for "today" when deciding if sign-up is closed, default -10 (Hawaii)
 
@@ -41,7 +41,7 @@ ORIGINS = [o.strip() for o in os.environ.get("GOLF_ORIGINS", "https://chrismcraf
 KEEP = int(os.environ.get("GOLF_BACKUPS", "200"))
 MAX_BODY = 5 * 1024 * 1024
 MAX_SCAN_BODY = 80 * 1024 * 1024   # a scan with several full-size photos
-PUBLIC_PORT = int(os.environ.get("GOLF_PUBLIC_PORT", "8788"))
+PUBLIC_PORT = int(os.environ.get("GOLF_PUBLIC_PORT", "8790"))
 TZ = timezone(timedelta(hours=float(os.environ.get("GOLF_TZ_OFFSET", "-10"))))
 SIGNUP_PAGE = Path(__file__).with_name("signup.html")
 
